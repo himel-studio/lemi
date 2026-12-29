@@ -1,34 +1,56 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# lemih
 
-## About Laravel
+Full-stack web application built with Laravel for Rust, Inertia, React, TypeScript, and Tailwind CSS.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## Stack
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+- **Backend:** Rust (edition 2024), [Laravel for Rust](https://laravel.com/rust)
+- **Frontend:** Inertia v3, React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Vite Plus
+- **Database:** PostgreSQL
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Prerequisites
 
-## Learning Laravel
+- Rust `1.99+`
+- Node.js `22.18+`, `24.11+`, or `26+`
+- PostgreSQL
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+## Setup
 
-## Code of Conduct
+1. Install frontend dependencies:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```sh
+npm install
+```
 
-## Security Vulnerabilities
+2. Generate `.env` from `.env.example` with an `APP_KEY`, then update `DATABASE_URL` to match your local PostgreSQL instance:
 
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to report security vulnerabilities.
+```sh
+cargo run -- key:generate
+```
 
-## License
+3. Run migrations:
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```sh
+cargo run -- migrate
+```
+
+4. Start the local development stack (server, queue worker, and Vite):
+
+```sh
+npm run dev
+```
+
+The app runs at `http://localhost:8000` by default. If the `laravel` CLI is installed, you can use `laravel <command>` instead of `cargo run -- <command>`.
+
+## Commands
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the Rust server, queue worker, and Vite dev server |
+| `cargo test` | Run Rust tests |
+| `cargo clippy --all-targets` | Lint Rust code |
+| `cargo fmt` | Format Rust code |
+| `npm run types:check` | Typecheck TypeScript |
+| `npm run check` | Lint and format-check frontend code |
+| `npm run check:fix` | Auto-fix frontend lint and formatting issues |
+| `npm run build` | Build frontend assets (`npm run build:ssr` for SSR) |
