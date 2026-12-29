@@ -6,10 +6,11 @@ Monorepo skeleton.
 
 ```text
 .
-├── api/
-├── web/
-├── mobile/
-├── bot/
+├── apps/
+│   ├── api/
+│   ├── web/
+│   ├── mobile/
+│   └── bot/
 ├── .github/
 │   └── workflows/
 ├── docker-compose.yml
