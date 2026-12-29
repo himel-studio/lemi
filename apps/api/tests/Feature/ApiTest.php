@@ -6,26 +6,59 @@ use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
 
-test('framework health check endpoint returns ok', function () {
-    $this->get('/up')
-        ->assertOk();
+test('root endpoint returns json even when html is requested', function () {
+    $this->withHeaders(['Accept' => 'text/html'])
+        ->get('/')
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/json')
+        ->assertExactJson([
+            'name' => config('app.name'),
+            'status' => 'ok',
+        ]);
+});
+
+test('health check endpoint returns json even when html is requested', function () {
+    $this->withHeaders(['Accept' => 'text/html'])
+        ->get('/up')
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/json')
+        ->assertExactJson(['status' => 'ok']);
 });
 
 test('api health endpoint returns ok json', function () {
     $this->get('/api/health')
         ->assertOk()
+        ->assertHeader('Content-Type', 'application/json')
         ->assertExactJson(['status' => 'ok']);
 });
 
-test('unknown api routes return 404 json without accept header', function () {
-    $this->get('/api/does-not-exist')
+test('unknown root routes return 404 json even when html is requested', function () {
+    $this->withHeaders(['Accept' => 'text/html'])
+        ->get('/does-not-exist')
         ->assertNotFound()
         ->assertHeader('Content-Type', 'application/json')
         ->assertJsonStructure(['message']);
 });
 
+test('unknown api routes return 404 json even when html is requested', function () {
+    $this->withHeaders(['Accept' => 'text/html'])
+        ->get('/api/does-not-exist')
+        ->assertNotFound()
+        ->assertHeader('Content-Type', 'application/json')
+        ->assertJsonStructure(['message']);
+});
+
+test('method not allowed returns 405 json even when html is requested', function () {
+    $this->withHeaders(['Accept' => 'text/html'])
+        ->post('/api/health')
+        ->assertMethodNotAllowed()
+        ->assertHeader('Content-Type', 'application/json')
+        ->assertJsonStructure(['message']);
+});
+
 test('authenticated user endpoint returns 401 json for guests', function () {
-    $this->get('/api/user')
+    $this->withHeaders(['Accept' => 'text/html'])
+        ->get('/api/user')
         ->assertUnauthorized()
         ->assertHeader('Content-Type', 'application/json')
         ->assertJson(['message' => 'Unauthenticated.']);
