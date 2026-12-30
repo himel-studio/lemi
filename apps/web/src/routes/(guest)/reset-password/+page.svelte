@@ -1,73 +1,82 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { fromAction } from 'svelte/attachments';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { defaults, superForm } from 'sveltekit-superforms';
+	import { zod4Client } from 'sveltekit-superforms/adapters';
 	import { resetPassword } from '#lib/api/auth.js';
-	import { getFieldError, isApiError } from '#lib/api/client.js';
+	import { applyApiErrors } from '#lib/forms/api-errors.js';
+	import { resetPasswordSchema } from '#lib/schemas/auth.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
-	import type { ValidationErrors } from '#lib/types/auth.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
+	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input, PasswordInput } from '#lib/components/ui/input/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 
 	let token = $state('');
-	let email = $state('');
 	let paramsCaptured = $state(false);
-	let password = $state('');
-	let passwordConfirmation = $state('');
-	let submitting = $state(false);
 	let formError = $state<string | null>(null);
-	let fieldErrors = $state<ValidationErrors>({});
+
+	const form = superForm(
+		defaults(
+			{
+				email: '',
+				password: '',
+				password_confirmation: ''
+			},
+			zod4Client(resetPasswordSchema)
+		),
+		{
+			id: 'reset-password-form',
+			SPA: true,
+			validators: zod4Client(resetPasswordSchema),
+			resetForm: false,
+			onUpdate: async ({ form: updatedForm }) => {
+				formError = null;
+				if (!updatedForm.valid) {
+					return;
+				}
+
+				try {
+					await resetPassword({
+						token,
+						email: updatedForm.data.email.trim(),
+						password: updatedForm.data.password,
+						password_confirmation: updatedForm.data.password_confirmation
+					});
+					auth.setLoginNotice('password_reset');
+					await goto('/login', { replace: true });
+				} catch (error) {
+					formError = applyApiErrors(updatedForm, error, {
+						fallbackMessage: 'Unable to reset password. Try again.'
+					});
+				}
+			}
+		}
+	);
+
+	const { form: formData, enhance, submitting } = form;
 
 	onMount(() => {
 		if (!paramsCaptured) {
 			token = page.url.searchParams.get('token') ?? '';
 			const initialEmail = page.url.searchParams.get('email') ?? '';
 			if (initialEmail) {
-				email = initialEmail;
+				form.form.update(
+					(current) => ({
+						...current,
+						email: initialEmail
+					}),
+					{ taint: false }
+				);
 			}
 			paramsCaptured = true;
 			void goto(page.url.pathname, { state: {}, shallow: true, replace: true });
 		}
 	});
-
-	const emailError = $derived(getFieldError(fieldErrors, 'email'));
-	const passwordError = $derived(getFieldError(fieldErrors, 'password'));
-	const confirmationError = $derived(getFieldError(fieldErrors, 'password_confirmation'));
-	const tokenError = $derived(getFieldError(fieldErrors, 'token'));
-
-	async function handleSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		submitting = true;
-		formError = null;
-		fieldErrors = {};
-
-		try {
-			await resetPassword({
-				token,
-				email: email.trim(),
-				password,
-				password_confirmation: passwordConfirmation
-			});
-			auth.setLoginNotice('password_reset');
-			await goto('/login', { replace: true });
-		} catch (error) {
-			if (isApiError(error)) {
-				fieldErrors = error.errors;
-				const hasFieldErrors = Object.keys(error.errors).length > 0;
-				if (!hasFieldErrors || error.status !== 422 || tokenError) {
-					formError = error.message;
-				}
-			} else {
-				formError = 'Unable to reset password. Try again.';
-			}
-		} finally {
-			submitting = false;
-		}
-	}
 </script>
 
 <svelte:head>
@@ -80,9 +89,9 @@
 			<h1 class="text-lg font-medium">Reset password</h1>
 		</CardTitle>
 	</CardHeader>
-	<CardContent class="space-y-4">
+	<CardContent class="flex flex-col gap-4">
 		{#if !paramsCaptured}
-			<div class="space-y-4">
+			<div class="flex flex-col gap-4">
 				<Skeleton class="h-9 w-full" />
 				<Skeleton class="h-9 w-full" />
 				<Skeleton class="h-9 w-full" />
@@ -103,68 +112,62 @@
 				</a>
 			</div>
 		{:else}
-			{#if formError || tokenError}
+			{#if formError}
 				<Alert variant="destructive">
-					<AlertDescription>{tokenError || formError}</AlertDescription>
+					<AlertDescription>{formError}</AlertDescription>
 				</Alert>
 			{/if}
 
-			<form class="space-y-4" onsubmit={handleSubmit} novalidate>
-				<div class="space-y-2">
-					<Label for="email">Email</Label>
-					<Input
-						id="email"
-						name="email"
-						type="email"
-						autocomplete="email"
-						required
-						aria-invalid={Boolean(emailError)}
-						aria-describedby={emailError ? 'reset-email-error' : undefined}
-						bind:value={email}
-					/>
-					{#if emailError}
-						<p id="reset-email-error" class="text-xs text-destructive">{emailError}</p>
-					{/if}
-				</div>
+			<form method="POST" class="flex flex-col gap-4" {@attach fromAction(enhance)} novalidate>
+				<Form.Field {form} name="email">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>Email</Form.Label>
+							<Input
+								{...props}
+								type="email"
+								autocomplete="email"
+								bind:value={$formData.email}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.FieldErrors />
+				</Form.Field>
 
-				<div class="space-y-2">
-					<Label for="password">New password</Label>
-					<PasswordInput
-						id="password"
-						name="password"
-						autocomplete="new-password"
-						required
-						aria-invalid={Boolean(passwordError)}
-						aria-describedby={passwordError ? 'reset-password-hint reset-password-error' : 'reset-password-hint'}
-						bind:value={password}
-					/>
-					<p id="reset-password-hint" class="text-xs text-muted-foreground">
+				<Form.Field {form} name="password">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>New password</Form.Label>
+							<PasswordInput
+								{...props}
+								autocomplete="new-password"
+								bind:value={$formData.password}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.Description>
 						At least 12 characters, with upper and lower case letters and a number.
-					</p>
-					{#if passwordError}
-						<p id="reset-password-error" class="text-xs text-destructive">{passwordError}</p>
-					{/if}
-				</div>
+					</Form.Description>
+					<Form.FieldErrors />
+				</Form.Field>
 
-				<div class="space-y-2">
-					<Label for="password_confirmation">Confirm password</Label>
-					<PasswordInput
-						id="password_confirmation"
-						name="password_confirmation"
-						autocomplete="new-password"
-						required
-						aria-invalid={Boolean(confirmationError)}
-						aria-describedby={confirmationError ? 'reset-confirmation-error' : undefined}
-						bind:value={passwordConfirmation}
-					/>
-					{#if confirmationError}
-						<p id="reset-confirmation-error" class="text-xs text-destructive">{confirmationError}</p>
-					{/if}
-				</div>
+				<Form.Field {form} name="password_confirmation">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>Confirm password</Form.Label>
+							<PasswordInput
+								{...props}
+								autocomplete="new-password"
+								bind:value={$formData.password_confirmation}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.FieldErrors />
+				</Form.Field>
 
-				<Button type="submit" class="w-full" disabled={submitting}>
-					{submitting ? 'Resetting...' : 'Reset password'}
-				</Button>
+				<Form.Button class="w-full" disabled={$submitting}>
+					{$submitting ? 'Resetting...' : 'Reset password'}
+				</Form.Button>
 			</form>
 
 			<div class="pt-2 text-center">

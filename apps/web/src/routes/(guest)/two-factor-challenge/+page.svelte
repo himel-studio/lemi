@@ -1,58 +1,65 @@
 <script lang="ts">
-	import { getFieldError, isApiError } from '#lib/api/client.js';
+	import { fromAction } from 'svelte/attachments';
+	import { defaults, superForm } from 'sveltekit-superforms';
+	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { applyApiErrors } from '#lib/forms/api-errors.js';
+	import { twoFactorChallengeSchema, type TwoFactorChallengeFormValues } from '#lib/schemas/auth.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
-	import type { ValidationErrors } from '#lib/types/auth.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
+	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
 
-	let useRecoveryCode = $state(false);
-	let code = $state('');
-	let recoveryCode = $state('');
-	let submitting = $state(false);
 	let formError = $state<string | null>(null);
-	let fieldErrors = $state<ValidationErrors>({});
 
-	const codeError = $derived(getFieldError(fieldErrors, 'code'));
-	const recoveryError = $derived(getFieldError(fieldErrors, 'recovery_code'));
+	const initialData: TwoFactorChallengeFormValues = {
+		mode: 'code',
+		code: '',
+		recovery_code: ''
+	};
+
+	const form = superForm(defaults(initialData, zod4Client(twoFactorChallengeSchema)), {
+		id: 'two-factor-challenge-form',
+		SPA: true,
+		validators: zod4Client(twoFactorChallengeSchema),
+		resetForm: false,
+		onUpdate: async ({ form: updatedForm }) => {
+			formError = null;
+			if (!updatedForm.valid) {
+				return;
+			}
+
+			try {
+				const payload =
+					updatedForm.data.mode === 'recovery_code'
+						? { recovery_code: updatedForm.data.recovery_code.trim() }
+						: { code: updatedForm.data.code.replace(/\s+/g, '') };
+
+				await auth.verifyTwoFactor(payload);
+			} catch (error) {
+				formError = applyApiErrors(updatedForm, error, {
+					fallbackMessage: 'Unable to verify code. Try again.',
+					fields: updatedForm.data.mode === 'recovery_code' ? ['recovery_code'] : ['code']
+				});
+			}
+		}
+	});
+
+	const { form: formData, enhance, submitting } = form;
+
+	const useRecoveryCode = $derived($formData.mode === 'recovery_code');
 
 	function toggleMode() {
-		useRecoveryCode = !useRecoveryCode;
-		code = '';
-		recoveryCode = '';
-		formError = null;
-		fieldErrors = {};
-	}
-
-	async function handleSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		submitting = true;
-		formError = null;
-		fieldErrors = {};
-
-		try {
-			const payload = useRecoveryCode
-				? { recovery_code: recoveryCode.trim() }
-				: { code: code.replace(/\s+/g, '') };
-
-			await auth.verifyTwoFactor(payload);
-		} catch (error) {
-			if (isApiError(error)) {
-				fieldErrors = error.errors;
-				const visibleError = useRecoveryCode
-					? getFieldError(error.errors, 'recovery_code')
-					: getFieldError(error.errors, 'code');
-				if (!visibleError || error.status !== 422) {
-					formError = error.message;
-				}
-			} else {
-				formError = 'Unable to verify code. Try again.';
+		const nextMode = useRecoveryCode ? 'code' : 'recovery_code';
+		form.reset({
+			data: {
+				mode: nextMode,
+				code: '',
+				recovery_code: ''
 			}
-		} finally {
-			submitting = false;
-		}
+		});
+		formError = null;
 	}
 </script>
 
@@ -66,55 +73,51 @@
 			<h1 class="text-lg font-medium">Two-factor verification</h1>
 		</CardTitle>
 	</CardHeader>
-	<CardContent class="space-y-4">
+	<CardContent class="flex flex-col gap-4">
 		{#if formError}
 			<Alert variant="destructive">
 				<AlertDescription>{formError}</AlertDescription>
 			</Alert>
 		{/if}
 
-		<form class="space-y-4" onsubmit={handleSubmit} novalidate>
+		<form method="POST" class="flex flex-col gap-4" {@attach fromAction(enhance)} novalidate>
 			{#if useRecoveryCode}
-				<div class="space-y-2">
-					<Label for="recovery-code">Recovery code</Label>
-					<Input
-						id="recovery-code"
-						name="recovery_code"
-						type="text"
-						autocomplete="one-time-code"
-						required
-						aria-invalid={Boolean(recoveryError)}
-						aria-describedby={recoveryError ? 'recovery-code-error' : undefined}
-						bind:value={recoveryCode}
-					/>
-					{#if recoveryError}
-						<p id="recovery-code-error" class="text-xs text-destructive">{recoveryError}</p>
-					{/if}
-				</div>
+				<Form.Field {form} name="recovery_code">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>Recovery code</Form.Label>
+							<Input
+								{...props}
+								type="text"
+								autocomplete="one-time-code"
+								bind:value={$formData.recovery_code}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.FieldErrors />
+				</Form.Field>
 			{:else}
-				<div class="space-y-2">
-					<Label for="totp-code">Authentication code</Label>
-					<Input
-						id="totp-code"
-						name="code"
-						type="text"
-						inputmode="numeric"
-						autocomplete="one-time-code"
-						maxlength={12}
-						required
-						aria-invalid={Boolean(codeError)}
-						aria-describedby={codeError ? 'totp-code-error' : undefined}
-						bind:value={code}
-					/>
-					{#if codeError}
-						<p id="totp-code-error" class="text-xs text-destructive">{codeError}</p>
-					{/if}
-				</div>
+				<Form.Field {form} name="code">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Form.Label>Authentication code</Form.Label>
+							<Input
+								{...props}
+								type="text"
+								inputmode="numeric"
+								autocomplete="one-time-code"
+								maxlength={12}
+								bind:value={$formData.code}
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.FieldErrors />
+				</Form.Field>
 			{/if}
 
-			<Button type="submit" class="w-full" disabled={submitting}>
-				{submitting ? 'Verifying...' : 'Verify'}
-			</Button>
+			<Form.Button class="w-full" disabled={$submitting}>
+				{$submitting ? 'Verifying...' : 'Verify'}
+			</Form.Button>
 		</form>
 
 		<div class="flex flex-col gap-2 pt-2">

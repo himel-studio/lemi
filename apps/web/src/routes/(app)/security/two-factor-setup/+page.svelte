@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { fromAction } from 'svelte/attachments';
 	import { goto } from '$app/navigation';
+	import { defaults, superForm, type SuperValidated } from 'sveltekit-superforms';
+	import { zod4Client } from 'sveltekit-superforms/adapters';
 	import {
 		confirmTwoFactor,
 		enableTwoFactor,
@@ -9,15 +12,16 @@
 		getTwoFactorRecoveryCodes,
 		getTwoFactorSecretKey
 	} from '#lib/api/auth.js';
-	import { getFieldError, isApiError } from '#lib/api/client.js';
+	import { isApiError } from '#lib/api/client.js';
+	import { applyApiErrors, applyApiErrorsToSuperForm } from '#lib/forms/api-errors.js';
+	import { confirmTwoFactorSchema, type ConfirmTwoFactorFormValues } from '#lib/schemas/auth.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
-	import type { ValidationErrors } from '#lib/types/auth.js';
 	import PasswordConfirmPanel from '#lib/components/security/PasswordConfirmPanel.svelte';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
+	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 
 	type SetupStep =
@@ -34,19 +38,40 @@
 	let pendingVerificationCode = $state('');
 	let qrSvg = $state('');
 	let secretKey = $state('');
-	let code = $state('');
 	let recoveryCodes = $state<string[]>([]);
 	let copiedSecret = $state(false);
 	let copiedCodes = $state(false);
-	let submitting = $state(false);
+	let verifying = $state(false);
 	let continuing = $state(false);
 	let errorMessage = $state<string | null>(null);
-	let fieldErrors = $state<ValidationErrors>({});
 
 	let secretCopyTimer: ReturnType<typeof setTimeout> | null = null;
 	let codesCopyTimer: ReturnType<typeof setTimeout> | null = null;
 
-	const codeError = $derived(getFieldError(fieldErrors, 'code'));
+	const form = superForm(
+		defaults(
+			{
+				code: ''
+			},
+			zod4Client(confirmTwoFactorSchema)
+		),
+		{
+			id: 'two-factor-setup-verify-form',
+			SPA: true,
+			validators: zod4Client(confirmTwoFactorSchema),
+			resetForm: false,
+			onUpdate: async ({ form: updatedForm }) => {
+				errorMessage = null;
+				if (!updatedForm.valid) {
+					return;
+				}
+
+				await submitVerificationCode(updatedForm.data.code.replace(/\s+/g, ''), updatedForm);
+			}
+		}
+	);
+
+	const { form: formData, enhance, submitting } = form;
 
 	onMount(() => {
 		if (auth.user?.two_factor_enabled && !auth.requiresTwoFactorSetup) {
@@ -101,6 +126,7 @@
 			]);
 			qrSvg = qr.svg;
 			secretKey = secret.secretKey;
+			form.reset();
 			step = 'verify';
 		} catch (error) {
 			if (isApiError(error) && error.status === 423) {
@@ -136,36 +162,42 @@
 		}
 	}
 
-	async function submitVerificationCode(cleanCode: string) {
-		submitting = true;
+	async function submitVerificationCode(
+		cleanCode: string,
+		updatedForm?: SuperValidated<ConfirmTwoFactorFormValues>
+	) {
+		verifying = true;
 		errorMessage = null;
-		fieldErrors = {};
+		if (!updatedForm) {
+			form.errors.clear();
+		}
 
 		try {
 			await confirmTwoFactor({ code: cleanCode });
-			code = '';
+			form.reset();
 			pendingVerificationCode = '';
 			await loadRecoveryCodes();
 		} catch (error) {
-			if (isApiError(error)) {
-				if (error.status === 423) {
-					pendingVerificationCode = cleanCode;
-					pendingResume = 'confirm';
-					step = 'confirm-password';
-					return;
-				}
-				fieldErrors = error.errors;
-				const hasVisibleFieldError = Boolean(getFieldError(error.errors, 'code'));
-				if (!hasVisibleFieldError || error.status !== 422) {
-					errorMessage = error.message;
-				}
-				step = 'verify';
-			} else {
-				errorMessage = 'Unable to verify code. Try again.';
-				step = 'verify';
+			if (isApiError(error) && error.status === 423) {
+				pendingVerificationCode = cleanCode;
+				pendingResume = 'confirm';
+				step = 'confirm-password';
+				return;
 			}
+
+			if (updatedForm) {
+				errorMessage = applyApiErrors(updatedForm, error, {
+					fallbackMessage: 'Unable to verify code. Try again.'
+				});
+			} else {
+				errorMessage = applyApiErrorsToSuperForm(form, error, {
+					fallbackMessage: 'Unable to verify code. Try again.',
+					fields: ['code']
+				});
+			}
+			step = 'verify';
 		} finally {
-			submitting = false;
+			verifying = false;
 		}
 	}
 
@@ -178,11 +210,6 @@
 		} else {
 			await beginEnrollment();
 		}
-	}
-
-	async function handleVerifyCode(event: SubmitEvent) {
-		event.preventDefault();
-		await submitVerificationCode(code.replace(/\s+/g, ''));
 	}
 
 	async function copyText(text: string, target: 'secret' | 'codes') {
@@ -239,7 +266,7 @@
 	<title>Two-factor setup</title>
 </svelte:head>
 
-<div class="mx-auto max-w-lg space-y-6">
+<div class="mx-auto flex max-w-lg flex-col gap-6">
 	<h1 class="text-2xl font-medium tracking-tight text-foreground">Set up two-factor authentication</h1>
 
 	<Card>
@@ -254,7 +281,7 @@
 				{/if}
 			</CardTitle>
 		</CardHeader>
-		<CardContent class="space-y-6">
+		<CardContent class="flex flex-col gap-6">
 			{#if errorMessage}
 				<Alert variant="destructive">
 					<AlertDescription>{errorMessage}</AlertDescription>
@@ -265,24 +292,28 @@
 				<p class="text-sm text-muted-foreground">
 					Use an authenticator app to generate verification codes when you sign in.
 				</p>
-				<Button type="button" onclick={initializeSetup}>Start setup</Button>
+				<div>
+					<Button type="button" onclick={initializeSetup}>Start setup</Button>
+				</div>
 			{:else if step === 'loading'}
-				<div class="space-y-4">
-					<Skeleton class="h-40 w-40" />
+				<div class="flex flex-col gap-4">
+					<Skeleton class="size-40" />
 					<Skeleton class="h-9 w-full" />
 					<Skeleton class="h-9 w-36" />
 				</div>
 			{:else if step === 'error'}
-				<Button type="button" onclick={initializeSetup}>Try again</Button>
+				<div>
+					<Button type="button" onclick={initializeSetup}>Try again</Button>
+				</div>
 			{:else if step === 'confirm-password'}
 				<PasswordConfirmPanel onConfirmed={handlePasswordConfirmed} />
 			{:else if step === 'verify'}
 				{#if qrSvg}
-					<div class="space-y-4">
+					<div class="flex flex-col gap-4">
 						<p class="text-sm text-muted-foreground">
 							Scan this QR code with your authenticator app, or enter the setup key.
 						</p>
-						<div class="inline-block rounded-xl border border-border bg-white p-4">
+						<div class="inline-block w-fit rounded-xl border border-border bg-white p-4">
 							<img
 								src={`data:image/svg+xml;utf8,${encodeURIComponent(qrSvg)}`}
 								alt="Two-factor authentication QR code"
@@ -293,7 +324,7 @@
 				{/if}
 
 				{#if secretKey}
-					<div class="space-y-2">
+					<div class="flex flex-col gap-2">
 						<p class="text-sm font-medium text-foreground">Setup key</p>
 						<div class="flex flex-wrap items-center gap-2">
 							<code class="rounded-lg bg-muted px-3 py-1.5 font-mono text-sm text-foreground break-all">
@@ -311,29 +342,29 @@
 					</div>
 				{/if}
 
-				<form class="space-y-4" onsubmit={handleVerifyCode} novalidate>
-					<div class="space-y-2">
-						<Label for="setup-totp">Authentication code</Label>
-						<Input
-							id="setup-totp"
-							name="code"
-							type="text"
-							inputmode="numeric"
-							autocomplete="one-time-code"
-							maxlength={12}
-							required
-							aria-invalid={Boolean(codeError)}
-							aria-describedby={codeError ? 'setup-totp-error' : undefined}
-							bind:value={code}
-						/>
-						{#if codeError}
-							<p id="setup-totp-error" class="text-xs text-destructive">{codeError}</p>
-						{/if}
-					</div>
+				<form method="POST" class="flex flex-col gap-4" {@attach fromAction(enhance)} novalidate>
+					<Form.Field {form} name="code">
+						<Form.Control>
+							{#snippet children({ props })}
+								<Form.Label>Authentication code</Form.Label>
+								<Input
+									{...props}
+									type="text"
+									inputmode="numeric"
+									autocomplete="one-time-code"
+									maxlength={12}
+									bind:value={$formData.code}
+								/>
+							{/snippet}
+						</Form.Control>
+						<Form.FieldErrors />
+					</Form.Field>
 
-					<Button type="submit" disabled={submitting}>
-						{submitting ? 'Verifying...' : 'Verify and enable'}
-					</Button>
+					<div>
+						<Form.Button disabled={verifying || $submitting}>
+							{verifying || $submitting ? 'Verifying...' : 'Verify and enable'}
+						</Form.Button>
+					</div>
 				</form>
 			{:else if step === 'recovery'}
 				<p class="text-sm text-muted-foreground">
@@ -366,7 +397,9 @@
 				<p class="text-sm text-muted-foreground">
 					Two-factor authentication is already active on your account.
 				</p>
-				<Button href="/">Continue to app</Button>
+				<div>
+					<Button href="/">Continue to app</Button>
+				</div>
 			{/if}
 		</CardContent>
 	</Card>
