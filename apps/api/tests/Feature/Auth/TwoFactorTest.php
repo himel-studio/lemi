@@ -244,3 +244,33 @@ test('deactivating a user between login and two factor challenge blocks authenti
 
     $this->assertGuest();
 });
+
+test('confirmed two factor users including admins cannot force rotate secret', function () {
+    $admin = User::factory()->admin()->withTwoFactor()->create([
+        'password' => 'Password1234!',
+    ]);
+    $user = User::factory()->withTwoFactor()->create([
+        'password' => 'Password1234!',
+    ]);
+
+    foreach ([$admin, $user] as $account) {
+        $originalSecret = $account->two_factor_secret;
+        $originalRecoveryCodes = $account->two_factor_recovery_codes;
+
+        session()->flush();
+        $this->actingAs($account, 'web');
+
+        $this->postJson('/api/user/confirm-password', [
+            'password' => 'Password1234!',
+        ])->assertCreated();
+
+        $this->postJson('/api/user/two-factor-authentication', [
+            'force' => true,
+        ])->assertForbidden();
+
+        $account->refresh();
+
+        expect($account->two_factor_secret)->toBe($originalSecret)
+            ->and($account->two_factor_recovery_codes)->toBe($originalRecoveryCodes);
+    }
+});

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\DisableTwoFactorAuthentication;
+use App\Actions\Fortify\EnableTwoFactorAuthentication;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Actions\Fortify\UpdateUserPassword;
 use App\Http\Controllers\Api\PasswordResetLinkController;
@@ -22,6 +23,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication as FortifyDisableTwoFactorAuthentication;
+use Laravel\Fortify\Actions\EnableTwoFactorAuthentication as FortifyEnableTwoFactorAuthentication;
 use Laravel\Fortify\Contracts\FailedPasswordResetResponse as FailedPasswordResetResponseContract;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Laravel\Fortify\Contracts\PasswordUpdateResponse as PasswordUpdateResponseContract;
@@ -39,6 +41,7 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->singleton(PasswordUpdateResponseContract::class, PasswordUpdateResponse::class);
         $this->app->singleton(FailedPasswordResetResponseContract::class, FailedPasswordResetResponse::class);
         $this->app->bind(FortifyDisableTwoFactorAuthentication::class, DisableTwoFactorAuthentication::class);
+        $this->app->bind(FortifyEnableTwoFactorAuthentication::class, EnableTwoFactorAuthentication::class);
         $this->app->bind(FortifyPasswordResetLinkController::class, PasswordResetLinkController::class);
         $this->app->bind(FortifyTwoFactorLoginRequest::class, TwoFactorLoginRequest::class);
     }
@@ -101,11 +104,17 @@ class FortifyServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by($key);
         });
 
-        RateLimiter::for('password-reset', function (Request $request): Limit {
+        RateLimiter::for('password-reset', function (Request $request): array {
             $email = Str::lower(trim((string) $request->input('email', '')));
-            $key = $email !== '' ? $email.'|'.$request->ip() : (string) $request->ip();
+            $limits = [
+                Limit::perMinute(10)->by((string) $request->ip()),
+            ];
 
-            return Limit::perMinute(5)->by($key);
+            if ($email !== '') {
+                $limits[] = Limit::perMinute(5)->by($email.'|'.$request->ip());
+            }
+
+            return $limits;
         });
 
         RateLimiter::for('invitations', function (Request $request): Limit {

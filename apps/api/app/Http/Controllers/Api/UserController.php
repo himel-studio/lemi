@@ -117,6 +117,8 @@ class UserController extends Controller
                 }
             }
 
+            $previousEmail = Str::lower($lockedUser->email);
+
             $fillableUpdates = array_intersect_key($validated, array_flip(['name', 'email']));
             if ($fillableUpdates !== []) {
                 $lockedUser->fill($fillableUpdates);
@@ -129,6 +131,12 @@ class UserController extends Controller
             }
 
             $lockedUser->save();
+
+            if ($previousEmail !== Str::lower($lockedUser->email)) {
+                DB::table((string) config('auth.passwords.users.table', 'password_reset_tokens'))
+                    ->whereRaw('LOWER(email) = ?', [$previousEmail])
+                    ->delete();
+            }
 
             if ($roleChanged) {
                 $this->sessions->revokeAllForUser($lockedUser);

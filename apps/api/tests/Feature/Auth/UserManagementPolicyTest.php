@@ -264,3 +264,25 @@ test('promoting staff without two factor to admin revokes sessions and enforces 
         ->assertForbidden()
         ->assertJsonPath('code', 'two_factor_required');
 });
+
+test('updating a user email deletes pending password reset tokens for the previous email', function () {
+    $admin = User::factory()->admin()->withTwoFactor()->create();
+    $user = User::factory()->create([
+        'email' => 'old-address@example.com',
+    ]);
+
+    DB::table('password_reset_tokens')->insert([
+        'email' => $user->email,
+        'token' => Hash::make('pending-token'),
+        'created_at' => now(),
+    ]);
+
+    $this->actingAs($admin)
+        ->patchJson('/api/users/'.$user->id, [
+            'email' => 'new-address@example.com',
+        ])
+        ->assertOk()
+        ->assertJsonPath('email', 'new-address@example.com');
+
+    expect(DB::table('password_reset_tokens')->where('email', 'old-address@example.com')->exists())->toBeFalse();
+});

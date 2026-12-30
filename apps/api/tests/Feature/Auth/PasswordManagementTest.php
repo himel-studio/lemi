@@ -248,3 +248,17 @@ test('admin without two factor cannot update password until two factor is enable
         ->assertForbidden()
         ->assertJsonPath('code', 'two_factor_required');
 });
+
+test('forgot password enforces per ip rate limit across distinct emails', function () {
+    Notification::fake();
+
+    for ($i = 1; $i <= 10; $i++) {
+        $this->postJson('/api/forgot-password', [
+            'email' => "spray-{$i}@example.com",
+        ])->assertOk();
+    }
+
+    $this->postJson('/api/forgot-password', [
+        'email' => 'spray-11@example.com',
+    ])->assertTooManyRequests();
+});
