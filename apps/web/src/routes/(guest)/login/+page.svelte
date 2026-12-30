@@ -7,7 +7,7 @@
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import { Input, PasswordInput } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 
@@ -129,10 +129,9 @@
 						Forgot password?
 					</a>
 				</div>
-				<Input
+				<PasswordInput
 					id="password"
 					name="password"
-					type="password"
 					autocomplete="current-password"
 					required
 					aria-invalid={Boolean(passwordError)}

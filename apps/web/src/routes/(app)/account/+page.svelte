@@ -21,7 +21,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import { Input, PasswordInput } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -448,10 +448,9 @@
 					<form class="space-y-4" onsubmit={handlePasswordSubmit} novalidate>
 						<div class="space-y-2">
 							<Label for="current_password">Current password</Label>
-							<Input
+							<PasswordInput
 								id="current_password"
 								name="current_password"
-								type="password"
 								autocomplete="current-password"
 								required
 								aria-invalid={Boolean(currentPasswordError)}
@@ -467,10 +466,9 @@
 
 						<div class="space-y-2">
 							<Label for="new_password">New password</Label>
-							<Input
+							<PasswordInput
 								id="new_password"
 								name="password"
-								type="password"
 								autocomplete="new-password"
 								required
 								aria-invalid={Boolean(newPasswordError)}
@@ -487,10 +485,9 @@
 
 						<div class="space-y-2">
 							<Label for="password_confirmation">Confirm password</Label>
-							<Input
+							<PasswordInput
 								id="password_confirmation"
 								name="password_confirmation"
-								type="password"
 								autocomplete="new-password"
 								required
 								aria-invalid={Boolean(confirmPasswordError)}

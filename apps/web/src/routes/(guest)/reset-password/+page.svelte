@@ -9,7 +9,7 @@
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import { Input, PasswordInput } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 
@@ -129,10 +129,9 @@
 
 				<div class="space-y-2">
 					<Label for="password">New password</Label>
-					<Input
+					<PasswordInput
 						id="password"
 						name="password"
-						type="password"
 						autocomplete="new-password"
 						required
 						aria-invalid={Boolean(passwordError)}
@@ -149,10 +148,9 @@
 
 				<div class="space-y-2">
 					<Label for="password_confirmation">Confirm password</Label>
-					<Input
+					<PasswordInput
 						id="password_confirmation"
 						name="password_confirmation"
-						type="password"
 						autocomplete="new-password"
 						required
 						aria-invalid={Boolean(confirmationError)}

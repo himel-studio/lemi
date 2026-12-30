@@ -4,7 +4,7 @@
 	import type { ValidationErrors } from '#lib/types/auth.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import { PasswordInput } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 
 	interface Props {
@@ -60,10 +60,9 @@
 	<form class="space-y-4" onsubmit={handleSubmit} novalidate>
 		<div class="space-y-2">
 			<Label for="confirm-current-password">Current password</Label>
-			<Input
+			<PasswordInput
 				id="confirm-current-password"
 				name="password"
-				type="password"
 				autocomplete="current-password"
 				required
 				aria-invalid={Boolean(passwordError)}
