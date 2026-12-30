@@ -114,4 +114,6 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    'invitation_expires_hours' => (int) env('INVITATION_EXPIRES_HOURS', 72),
+
 ];

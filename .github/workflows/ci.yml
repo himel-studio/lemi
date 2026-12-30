@@ -27,9 +27,9 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_DB: lemi
-          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_PASSWORD: ci_postgres_password
         ports:
-          - 5432:5432
+          - "127.0.0.1:5432:5432"
         options: >-
           --health-cmd "pg_isready -U postgres -d lemi"
           --health-interval 5s
@@ -78,7 +78,8 @@ jobs:
           DB_PORT: 5432
           DB_DATABASE: lemi
           DB_USERNAME: postgres
-          DB_PASSWORD: ''
+          DB_PASSWORD: ci_postgres_password
+          DB_SSLMODE: prefer
         run: php artisan migrate --force
 
       - name: Run tests
@@ -103,6 +104,8 @@ jobs:
         run: bun run check
 
       - name: Build
+        env:
+          PUBLIC_API_URL: https://api.example.com
         run: bun run build
 
   docker:

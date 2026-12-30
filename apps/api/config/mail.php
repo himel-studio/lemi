@@ -14,7 +14,7 @@ return [
     |
     */
 
-    'default' => env('MAIL_MAILER', 'log'),
+    'default' => env('MAIL_MAILER', in_array(env('APP_ENV', 'production'), ['local', 'testing'], true) ? 'log' : 'smtp'),
 
     /*
     |--------------------------------------------------------------------------
@@ -83,7 +83,6 @@ return [
             'transport' => 'failover',
             'mailers' => [
                 'smtp',
-                'log',
             ],
             'retry_after' => 60,
         ],
