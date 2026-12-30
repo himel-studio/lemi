@@ -1,32 +1,36 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resetPassword } from '#lib/api/auth.js';
 	import { getFieldError, isApiError } from '#lib/api/client.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 	import type { ValidationErrors } from '#lib/types/auth.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 
-	const token = $derived(page.url.searchParams.get('token') ?? '');
-	const queryEmail = $derived(page.url.searchParams.get('email') ?? '');
-
+	let token = $state('');
 	let email = $state('');
-	let lastQueryEmail = $state<string | null>(null);
+	let paramsCaptured = $state(false);
 	let password = $state('');
 	let passwordConfirmation = $state('');
 	let submitting = $state(false);
 	let formError = $state<string | null>(null);
 	let fieldErrors = $state<ValidationErrors>({});
 
-	$effect(() => {
-		if (queryEmail !== lastQueryEmail) {
-			lastQueryEmail = queryEmail;
-			if (queryEmail) {
-				email = queryEmail;
+	onMount(() => {
+		if (!paramsCaptured) {
+			token = page.url.searchParams.get('token') ?? '';
+			const initialEmail = page.url.searchParams.get('email') ?? '';
+			if (initialEmail) {
+				email = initialEmail;
 			}
+			paramsCaptured = true;
+			void replaceState(page.url.pathname, {});
 		}
 	});
 
@@ -48,7 +52,8 @@
 				password,
 				password_confirmation: passwordConfirmation
 			});
-			await goto('/login?reset=1', { replace: true });
+			auth.setLoginNotice('password_reset');
+			await goto('/login', { replace: true });
 		} catch (error) {
 			if (isApiError(error)) {
 				fieldErrors = error.errors;
@@ -76,7 +81,13 @@
 		</CardTitle>
 	</CardHeader>
 	<CardContent class="space-y-4">
-		{#if !token}
+		{#if !paramsCaptured}
+			<div class="space-y-4">
+				<Skeleton class="h-9 w-full" />
+				<Skeleton class="h-9 w-full" />
+				<Skeleton class="h-9 w-full" />
+			</div>
+		{:else if !token}
 			<Alert variant="destructive">
 				<AlertDescription>
 					This password reset link is invalid or incomplete. Request a new link to continue.

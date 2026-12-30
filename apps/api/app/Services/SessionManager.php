@@ -7,17 +7,45 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 class SessionManager
 {
-    public function listForUser(User $user, ?string $currentSessionId = null): Collection
+    public function assertSupportedDriver(): void
     {
-        return DB::table($this->table())
+        $driver = (string) config('session.driver');
+
+        if ($driver === 'database') {
+            return;
+        }
+
+        if ($driver === 'array' && app()->runningUnitTests()) {
+            return;
+        }
+
+        throw new RuntimeException("Unsupported session driver [{$driver}]. Only the database session driver is supported.");
+    }
+
+    public function opaqueReference(User $user, string $rawSessionId): string
+    {
+        return hash_hmac('sha256', $user->getKey().'|'.$rawSessionId, (string) config('app.key'));
+    }
+
+    public function listForUser(User $user, ?string $currentSessionId = null, int $limit = 50): Collection
+    {
+        $this->assertSupportedDriver();
+
+        $boundedLimit = min(max($limit, 1), 100);
+
+        return DB::connection($this->connection())
+            ->table($this->table())
+            ->select(['id', 'ip_address', 'user_agent', 'last_activity'])
             ->where('user_id', $user->getKey())
             ->orderByDesc('last_activity')
+            ->limit($boundedLimit)
             ->get()
             ->map(fn (object $session): array => [
-                'id' => (string) $session->id,
+                'id' => $this->opaqueReference($user, (string) $session->id),
                 'ip_address' => $session->ip_address,
                 'user_agent' => $session->user_agent,
                 'device' => $this->parseDevice($session->user_agent),
@@ -26,39 +54,124 @@ class SessionManager
             ]);
     }
 
-    public function revokeOne(User $user, string $sessionId): bool
+    public function resolveSessionId(User $user, string $sessionReference): ?string
     {
-        return DB::table($this->table())
+        $this->assertSupportedDriver();
+
+        $sessionIds = DB::connection($this->connection())
+            ->table($this->table())
             ->where('user_id', $user->getKey())
-            ->where('id', $sessionId)
-            ->delete() > 0;
+            ->pluck('id');
+
+        foreach ($sessionIds as $rawSessionId) {
+            $rawId = (string) $rawSessionId;
+
+            if (hash_equals($this->opaqueReference($user, $rawId), $sessionReference)) {
+                return $rawId;
+            }
+        }
+
+        return null;
     }
 
-    public function revokeOthers(User $user, string $currentSessionId): int
+    public function revokeOne(User $user, string $sessionReference): ?string
     {
-        $deleted = DB::table($this->table())
+        $this->assertSupportedDriver();
+
+        $rawSessionId = $this->resolveSessionId($user, $sessionReference);
+
+        if ($rawSessionId === null) {
+            return null;
+        }
+
+        $deleted = DB::connection($this->connection())
+            ->table($this->table())
             ->where('user_id', $user->getKey())
-            ->where('id', '!=', $currentSessionId)
+            ->where('id', $rawSessionId)
             ->delete();
+
+        if ($deleted <= 0) {
+            return null;
+        }
 
         $user->forceFill([
             'remember_token' => Str::random(60),
         ])->save();
+
+        return $rawSessionId;
+    }
+
+    public function revokeOthers(User $user, string $currentSessionId): int
+    {
+        $this->assertSupportedDriver();
+
+        [$deleted, $newAuthVersion, $newRememberToken] = DB::transaction(function () use ($user, $currentSessionId): array {
+            $lockedUser = User::query()
+                ->whereKey($user->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $deletedCount = DB::connection($this->connection())
+                ->table($this->table())
+                ->where('user_id', $lockedUser->getKey())
+                ->where('id', '!=', $currentSessionId)
+                ->delete();
+
+            $nextVersion = (int) $lockedUser->auth_version + 1;
+            $rememberToken = Str::random(60);
+
+            $lockedUser->forceFill([
+                'auth_version' => $nextVersion,
+                'remember_token' => $rememberToken,
+            ])->save();
+
+            return [$deletedCount, $nextVersion, $rememberToken];
+        });
+
+        $user->forceFill([
+            'auth_version' => $newAuthVersion,
+            'remember_token' => $newRememberToken,
+        ])->syncOriginalAttributes(['auth_version', 'remember_token']);
+
+        if (request()->hasSession()) {
+            request()->session()->put('auth.session_version', $newAuthVersion);
+        }
 
         return $deleted;
     }
 
     public function revokeAllForUser(User $user): int
     {
-        $deleted = DB::table($this->table())
-            ->where('user_id', $user->getKey())
-            ->delete();
+        $this->assertSupportedDriver();
 
-        $user->tokens()->delete();
+        [$deleted, $newAuthVersion, $newRememberToken] = DB::transaction(function () use ($user): array {
+            $lockedUser = User::query()
+                ->whereKey($user->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $deletedCount = DB::connection($this->connection())
+                ->table($this->table())
+                ->where('user_id', $lockedUser->getKey())
+                ->delete();
+
+            $lockedUser->tokens()->delete();
+
+            $nextVersion = (int) $lockedUser->auth_version + 1;
+            $rememberToken = Str::random(60);
+
+            $lockedUser->forceFill([
+                'auth_version' => $nextVersion,
+                'remember_token' => $rememberToken,
+            ])->save();
+
+            return [$deletedCount, $nextVersion, $rememberToken];
+        });
 
         $user->forceFill([
-            'remember_token' => Str::random(60),
-        ])->save();
+            'auth_version' => $newAuthVersion,
+            'remember_token' => $newRememberToken,
+        ])->syncOriginalAttributes(['auth_version', 'remember_token']);
 
         return $deleted;
     }
@@ -92,6 +205,13 @@ class SessionManager
         }
 
         return $browser ?? $platform ?? 'Unknown device';
+    }
+
+    private function connection(): ?string
+    {
+        $connection = config('session.connection');
+
+        return is_string($connection) && $connection !== '' ? $connection : null;
     }
 
     private function table(): string

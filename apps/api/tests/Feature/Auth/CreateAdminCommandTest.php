@@ -50,7 +50,7 @@ test('create admin command rejects duplicate emails and weak passwords', functio
     expect(User::query()->where('email', 'weak@lemi.local')->exists())->toBeFalse();
 });
 
-test('database seeder seeds local accounts idempotently and skips production', function () {
+test('database seeder seeds local accounts idempotently and skips staging and production', function () {
     $this->seed(DatabaseSeeder::class);
     $this->seed(DatabaseSeeder::class);
 
@@ -59,14 +59,16 @@ test('database seeder seeds local accounts idempotently and skips production', f
         ->and(User::query()->where('email', 'staff@lemi.local')->first()?->role)->toBe(UserRole::Staff)
         ->and(User::query()->where('email', 'user@lemi.local')->first()?->role)->toBe(UserRole::User);
 
-    User::query()->delete();
+    foreach (['staging', 'production'] as $environment) {
+        User::query()->delete();
 
-    app()->detectEnvironment(fn () => 'production');
+        app()->detectEnvironment(fn () => $environment);
 
-    try {
-        (new DatabaseSeeder)->run();
-        expect(User::query()->count())->toBe(0);
-    } finally {
-        app()->detectEnvironment(fn () => 'testing');
+        try {
+            (new DatabaseSeeder)->run();
+            expect(User::query()->count())->toBe(0);
+        } finally {
+            app()->detectEnvironment(fn () => 'testing');
+        }
     }
 });

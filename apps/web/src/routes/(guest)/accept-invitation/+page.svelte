@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { getFieldError, isApiError } from '#lib/api/client.js';
 	import { acceptInvitation, previewInvitation } from '#lib/api/invitations.js';
@@ -12,8 +14,8 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 
-	const token = $derived(page.url.searchParams.get('token') ?? '');
-
+	let token = $state('');
+	let paramsCaptured = $state(false);
 	let loadingPreview = $state(true);
 	let preview = $state<InvitationPreview | null>(null);
 	let previewError = $state<string | null>(null);
@@ -29,7 +31,15 @@
 	const passwordError = $derived(getFieldError(fieldErrors, 'password'));
 	const confirmationError = $derived(getFieldError(fieldErrors, 'password_confirmation'));
 
-	$effect(() => {
+	onMount(() => {
+		let cancelled = false;
+
+		if (!paramsCaptured) {
+			token = page.url.searchParams.get('token') ?? '';
+			paramsCaptured = true;
+			void replaceState(page.url.pathname, {});
+		}
+
 		const currentToken = token;
 		if (!currentToken) {
 			loadingPreview = false;
@@ -38,7 +48,6 @@
 			return;
 		}
 
-		let cancelled = false;
 		loadingPreview = true;
 		preview = null;
 		previewError = null;

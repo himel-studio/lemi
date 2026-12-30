@@ -17,10 +17,29 @@
 	]);
 
 	let { children }: LayoutProps = $props();
+	let revalidatingVisibility = $state(false);
 
 	onMount(() => {
+		const cleanupCrossTabSync = auth.initCrossTabSync();
+		let visibilityCheckSeq = 0;
+
+		const handleVisibilityChange = () => {
+			if (document.visibilityState !== 'visible' || !auth.isAuthenticated) {
+				return;
+			}
+			const seq = ++visibilityCheckSeq;
+			revalidatingVisibility = true;
+			void auth.refreshUser().finally(() => {
+				if (seq === visibilityCheckSeq) {
+					revalidatingVisibility = false;
+				}
+			});
+		};
+
+		document.addEventListener('visibilitychange', handleVisibilityChange);
+
 		setApiErrorHandler((error) => {
-			if (error.status === 401) {
+			if (error.status === 401 || error.code === 'two_factor_verification_required') {
 				auth.clear();
 				if (!GUEST_PATHS.has(page.url.pathname)) {
 					void goto('/login', { replace: true });
@@ -30,7 +49,8 @@
 
 			if (error.status === 403 && error.code === 'account_deactivated') {
 				auth.clear();
-				void goto('/login?reason=deactivated', { replace: true });
+				auth.setLoginNotice('deactivated');
+				void goto('/login', { replace: true });
 				return;
 			}
 
@@ -45,11 +65,14 @@
 
 		void auth.hydrate().then(() => {
 			if (auth.consumeDeactivatedOnHydrate()) {
-				void goto('/login?reason=deactivated', { replace: true });
+				auth.setLoginNotice('deactivated');
+				void goto('/login', { replace: true });
 			}
 		});
 
 		return () => {
+			document.removeEventListener('visibilitychange', handleVisibilityChange);
+			cleanupCrossTabSync();
 			setApiErrorHandler(null);
 		};
 	});
@@ -59,7 +82,7 @@
 	<title>lemi</title>
 </svelte:head>
 
-{#if !auth.initialized}
+{#if !auth.initialized || revalidatingVisibility}
 	<div class="min-h-screen bg-background">
 		<div class="border-b border-border">
 			<div class="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4 sm:px-6">

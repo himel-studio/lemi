@@ -53,7 +53,7 @@
 		return param && VALID_TABS.has(param as UsersTab) ? (param as UsersTab) : 'users';
 	});
 
-	const searchQuery = $derived(page.url.searchParams.get('search') ?? '');
+	let searchQuery = $state('');
 	const roleFilter = $derived.by(() => {
 		const param = page.url.searchParams.get('role');
 		return param && VALID_ROLES.has(param as UserRole) ? param : 'all';
@@ -94,11 +94,10 @@
 			clearTimeout(searchDebounceTimer);
 			searchDebounceTimer = null;
 		}
-		lastSyncedSearch = '';
+		searchQuery = '';
 		searchDraft = '';
 		updateQuery({
 			tab: nextTab,
-			search: null,
 			role: null,
 			status: null,
 			page: null
@@ -106,15 +105,7 @@
 	}
 
 	let searchDraft = $state('');
-	let lastSyncedSearch = $state<string | null>(null);
 	let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-
-	$effect(() => {
-		if (searchQuery !== lastSyncedSearch) {
-			lastSyncedSearch = searchQuery;
-			searchDraft = searchQuery;
-		}
-	});
 
 	$effect(() => {
 		return () => {
@@ -134,8 +125,12 @@
 		searchDebounceTimer = setTimeout(() => {
 			searchDebounceTimer = null;
 			const nextSearch = value.trim();
-			lastSyncedSearch = nextSearch;
-			updateQuery({ search: nextSearch || null, page: null });
+			if (nextSearch !== searchQuery) {
+				searchQuery = nextSearch;
+				if (currentPage !== 1) {
+					updateQuery({ page: null });
+				}
+			}
 		}, 300);
 	}
 
@@ -146,8 +141,12 @@
 			searchDebounceTimer = null;
 		}
 		const nextSearch = searchDraft.trim();
-		lastSyncedSearch = nextSearch;
-		updateQuery({ search: nextSearch || null, page: null });
+		if (nextSearch !== searchQuery) {
+			searchQuery = nextSearch;
+			if (currentPage !== 1) {
+				updateQuery({ page: null });
+			}
+		}
 	}
 
 	let users = $state<User[]>([]);

@@ -11,10 +11,10 @@ class SessionResource extends JsonResource
     {
         return [
             'id' => (string) $this['id'],
-            'ip_address' => $this['ip_address'],
-            'user_agent' => $this['user_agent'],
+            'ip_address' => $this['ip_address'] ?? null,
+            'user_agent' => $this['user_agent'] ?? null,
             'device' => (string) $this['device'],
-            'last_activity' => $this['last_activity'],
+            'last_activity' => $this['last_activity'] ?? null,
             'is_current' => (bool) $this['is_current'],
         ];
     }

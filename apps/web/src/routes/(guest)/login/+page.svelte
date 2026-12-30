@@ -1,8 +1,8 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
 	import { getFieldError, isApiError } from '#lib/api/client.js';
-	import { auth } from '#lib/stores/auth.svelte.js';
+	import { auth, type LoginNotice } from '#lib/stores/auth.svelte.js';
 	import type { ValidationErrors } from '#lib/types/auth.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -17,11 +17,23 @@
 	let submitting = $state(false);
 	let formError = $state<string | null>(null);
 	let fieldErrors = $state<ValidationErrors>({});
+	let loginNotice = $state<LoginNotice | null>(null);
 
-	const reason = $derived(page.url.searchParams.get('reason'));
-	const passwordWasReset = $derived(page.url.searchParams.get('reset') === '1');
 	const emailError = $derived(getFieldError(fieldErrors, 'email'));
 	const passwordError = $derived(getFieldError(fieldErrors, 'password'));
+
+	onMount(() => {
+		const initialNotice = auth.consumeLoginNotice();
+		if (initialNotice) {
+			loginNotice = initialNotice;
+		}
+	});
+
+	$effect(() => {
+		if (auth.loginNotice !== null) {
+			loginNotice = auth.consumeLoginNotice();
+		}
+	});
 
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
@@ -67,7 +79,7 @@
 		</CardTitle>
 	</CardHeader>
 	<CardContent class="space-y-4">
-		{#if reason === 'deactivated'}
+		{#if loginNotice === 'deactivated'}
 			<Alert variant="destructive">
 				<AlertDescription>
 					Your account is deactivated. Contact an administrator to restore access.
@@ -75,7 +87,7 @@
 			</Alert>
 		{/if}
 
-		{#if passwordWasReset}
+		{#if loginNotice === 'password_reset'}
 			<Alert>
 				<AlertDescription>
 					Your password has been reset. Sign in with your new password.

@@ -20,9 +20,16 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 
-	type SetupStep = 'loading' | 'confirm-password' | 'verify' | 'recovery' | 'complete' | 'error';
+	type SetupStep =
+		| 'ready'
+		| 'loading'
+		| 'confirm-password'
+		| 'verify'
+		| 'recovery'
+		| 'complete'
+		| 'error';
 
-	let step = $state<SetupStep>('loading');
+	let step = $state<SetupStep>('ready');
 	let pendingResume = $state<'start' | 'confirm' | 'recovery'>('start');
 	let pendingVerificationCode = $state('');
 	let qrSvg = $state('');
@@ -45,7 +52,7 @@
 		if (auth.user?.two_factor_enabled && !auth.requiresTwoFactorSetup) {
 			step = 'complete';
 		} else {
-			void initializeSetup();
+			step = 'ready';
 		}
 
 		return () => {
@@ -55,6 +62,7 @@
 			if (codesCopyTimer) {
 				clearTimeout(codesCopyTimer);
 			}
+			recoveryCodes = [];
 		};
 	});
 
@@ -253,7 +261,12 @@
 				</Alert>
 			{/if}
 
-			{#if step === 'loading'}
+			{#if step === 'ready'}
+				<p class="text-sm text-muted-foreground">
+					Use an authenticator app to generate verification codes when you sign in.
+				</p>
+				<Button type="button" onclick={initializeSetup}>Start setup</Button>
+			{:else if step === 'loading'}
 				<div class="space-y-4">
 					<Skeleton class="h-40 w-40" />
 					<Skeleton class="h-9 w-full" />

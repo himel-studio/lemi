@@ -3,6 +3,7 @@ import type { ValidationErrors } from '#lib/types/auth.js';
 
 const API_BASE_URL = PUBLIC_API_URL.replace(/\/+$/, '');
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const MAX_RESPONSE_BYTES = 1_048_576;
 
 export class ApiError extends Error {
 	readonly status: number;
@@ -75,17 +76,75 @@ export async function ensureCsrfCookie(): Promise<void> {
 		throw new ApiError('Unable to reach the server. Try again.', 0);
 	}
 
+	void response.body?.cancel();
+
 	if (!response.ok) {
 		throw new ApiError('Unable to initialize security token.', response.status);
 	}
 }
 
+async function readBoundedBytes(response: Response): Promise<Uint8Array> {
+	if (!response.body) {
+		const buffer = await response.arrayBuffer();
+		if (buffer.byteLength > MAX_RESPONSE_BYTES) {
+			throw new ApiError(
+				'Response exceeded the maximum allowed size.',
+				response.status || 413,
+				'response_too_large'
+			);
+		}
+		return new Uint8Array(buffer);
+	}
+
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let totalBytes = 0;
+
+	try {
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) {
+				break;
+			}
+			if (!value) {
+				continue;
+			}
+			totalBytes += value.byteLength;
+			if (totalBytes > MAX_RESPONSE_BYTES) {
+				await reader.cancel();
+				throw new ApiError(
+					'Response exceeded the maximum allowed size.',
+					response.status || 413,
+					'response_too_large'
+				);
+			}
+			chunks.push(value);
+		}
+	} finally {
+		reader.releaseLock();
+	}
+
+	const combined = new Uint8Array(totalBytes);
+	let offset = 0;
+	for (const chunk of chunks) {
+		combined.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return combined;
+}
+
 async function parseJsonSafe(response: Response): Promise<unknown> {
 	if (response.status === 204) {
+		void response.body?.cancel();
 		return undefined;
 	}
 
-	const text = await response.text();
+	const bytes = await readBoundedBytes(response);
+	if (bytes.byteLength === 0) {
+		return undefined;
+	}
+
+	const text = new TextDecoder().decode(bytes);
 	if (!text) {
 		return undefined;
 	}
@@ -176,6 +235,7 @@ export async function apiRequest<T>(
 	}
 
 	if (response.status === 419 && isMutating && !retriedCsrf) {
+		void response.body?.cancel();
 		await ensureCsrfCookie();
 		return apiRequest<T>(path, options, true);
 	}

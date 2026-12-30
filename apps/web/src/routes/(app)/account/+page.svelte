@@ -114,19 +114,61 @@
 	let copiedSecret = $state(false);
 	let copiedCodes = $state(false);
 
+	const RECOVERY_CODES_TTL_MS = 60_000;
+
 	let secretCopyTimer: ReturnType<typeof setTimeout> | null = null;
 	let codesCopyTimer: ReturnType<typeof setTimeout> | null = null;
+	let recoveryCodesTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const totpCodeError = $derived(getFieldError(totpFieldErrors, 'code'));
+
+	function clearRecoveryCodes() {
+		if (recoveryCodesTimer) {
+			clearTimeout(recoveryCodesTimer);
+			recoveryCodesTimer = null;
+		}
+		if (codesCopyTimer) {
+			clearTimeout(codesCopyTimer);
+			codesCopyTimer = null;
+		}
+		recoveryCodes = null;
+		copiedCodes = false;
+	}
+
+	$effect(() => {
+		if (activeTab !== 'two-factor' && recoveryCodes !== null) {
+			clearRecoveryCodes();
+		}
+	});
+
+	$effect(() => {
+		const currentCodes = recoveryCodes;
+		if (recoveryCodesTimer) {
+			clearTimeout(recoveryCodesTimer);
+			recoveryCodesTimer = null;
+		}
+		if (currentCodes === null) {
+			return;
+		}
+		recoveryCodesTimer = setTimeout(() => {
+			clearRecoveryCodes();
+		}, RECOVERY_CODES_TTL_MS);
+
+		return () => {
+			if (recoveryCodesTimer) {
+				clearTimeout(recoveryCodesTimer);
+				recoveryCodesTimer = null;
+			}
+		};
+	});
 
 	$effect(() => {
 		return () => {
 			if (secretCopyTimer) {
 				clearTimeout(secretCopyTimer);
+				secretCopyTimer = null;
 			}
-			if (codesCopyTimer) {
-				clearTimeout(codesCopyTimer);
-			}
+			clearRecoveryCodes();
 		};
 	});
 
@@ -219,7 +261,7 @@
 			try {
 				recoveryCodes = await getTwoFactorRecoveryCodes();
 			} catch {
-				recoveryCodes = null;
+				clearRecoveryCodes();
 			}
 		} catch (error) {
 			if (isApiError(error)) {
@@ -264,7 +306,7 @@
 		void runWithPasswordConfirm(async () => {
 			await disableTwoFactor();
 			confirmingDisable = false;
-			recoveryCodes = null;
+			clearRecoveryCodes();
 			await auth.refreshUser();
 			twoFactorNotice = 'Two-factor authentication has been disabled.';
 		});
@@ -618,9 +660,7 @@
 											type="button"
 											variant="ghost"
 											size="sm"
-											onclick={() => {
-												recoveryCodes = null;
-											}}
+											onclick={clearRecoveryCodes}
 										>
 											Hide codes
 										</Button>

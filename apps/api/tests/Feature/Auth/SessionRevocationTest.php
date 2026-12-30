@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Services\SessionManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -61,26 +62,26 @@ test('user can list own sessions revoke one and revoke all others', function () 
         ],
     ]);
 
-    $this->withCredentials()
+    $sessionManager = app(SessionManager::class);
+    $expectedCurrentRef = $sessionManager->opaqueReference($user, $currentSessionId);
+    $expectedOther1Ref = $sessionManager->opaqueReference($user, 'other-own-1');
+    $foreignRef = $sessionManager->opaqueReference($otherUser, 'someone-elses-session');
+
+    $listResponse = $this->withCredentials()
         ->withHeaders(['Origin' => 'http://localhost:3000'])
         ->withCookie(config('session.cookie'), $currentSessionId)
         ->getJson('/api/sessions')
         ->assertOk()
         ->assertJsonCount(3, 'data')
-        ->assertJsonPath('data.0.id', $currentSessionId)
+        ->assertJsonPath('data.0.id', $expectedCurrentRef)
         ->assertJsonPath('data.0.is_current', true)
         ->assertJsonPath('data.0.device', 'Chrome on Windows')
-        ->assertJsonPath('data.1.id', 'other-own-1')
+        ->assertJsonPath('data.1.id', $expectedOther1Ref)
         ->assertJsonPath('data.1.is_current', false)
         ->assertJsonPath('data.1.device', 'Safari on macOS');
 
-    $this->withCredentials()
-        ->withHeaders(['Origin' => 'http://localhost:3000'])
-        ->withCookie(config('session.cookie'), $currentSessionId)
-        ->deleteJson('/api/sessions/someone-elses-session')
-        ->assertNoContent();
-
-    expect(DB::table('sessions')->where('id', 'someone-elses-session')->exists())->toBeTrue();
+    expect($listResponse->json('data.0.id'))->not->toBe($currentSessionId)
+        ->and($listResponse->json('data.1.id'))->not->toBe('other-own-1');
 
     $this->withCredentials()
         ->withHeaders(['Origin' => 'http://localhost:3000'])
@@ -88,8 +89,29 @@ test('user can list own sessions revoke one and revoke all others', function () 
         ->deleteJson('/api/sessions/other-own-1')
         ->assertNoContent();
 
+    expect(DB::table('sessions')->where('id', 'other-own-1')->exists())->toBeTrue();
+
+    $this->withCredentials()
+        ->withHeaders(['Origin' => 'http://localhost:3000'])
+        ->withCookie(config('session.cookie'), $currentSessionId)
+        ->deleteJson('/api/sessions/'.$foreignRef)
+        ->assertNoContent();
+
+    expect(DB::table('sessions')->where('id', 'someone-elses-session')->exists())->toBeTrue();
+
+    $this->withCredentials()
+        ->withHeaders(['Origin' => 'http://localhost:3000'])
+        ->withCookie(config('session.cookie'), $currentSessionId)
+        ->deleteJson('/api/sessions/'.$expectedOther1Ref)
+        ->assertNoContent();
+
+    $tokenAfterRevokeOne = $user->refresh()->remember_token;
+
     expect(DB::table('sessions')->where('id', 'other-own-1')->exists())->toBeFalse()
-        ->and(DB::table('sessions')->where('id', 'other-own-2')->exists())->toBeTrue();
+        ->and(DB::table('sessions')->where('id', 'other-own-2')->exists())->toBeTrue()
+        ->and($tokenAfterRevokeOne)->not->toBe('initial-session-token');
+
+    $versionBeforeRevokeOthers = (int) $user->auth_version;
 
     $this->withCredentials()
         ->withHeaders(['Origin' => 'http://localhost:3000'])
@@ -97,9 +119,12 @@ test('user can list own sessions revoke one and revoke all others', function () 
         ->deleteJson('/api/sessions')
         ->assertNoContent();
 
+    $user->refresh();
+
     expect(DB::table('sessions')->where('user_id', $user->id)->pluck('id')->all())
         ->toBe([$currentSessionId])
-        ->and($user->refresh()->remember_token)->not->toBe('initial-session-token');
+        ->and($user->remember_token)->not->toBe($tokenAfterRevokeOne)
+        ->and($user->auth_version)->toBe($versionBeforeRevokeOthers + 1);
 });
 
 test('admin can view and revoke another users sessions while staff can only view user role sessions', function () {
@@ -142,24 +167,36 @@ test('admin can view and revoke another users sessions while staff can only view
         ->assertForbidden();
 
     $this->actingAs($member)
+        ->getJson('/api/users/999999/sessions')
+        ->assertForbidden();
+
+    $this->actingAs($member)
         ->deleteJson('/api/users/'.$otherStaff->id.'/sessions')
         ->assertForbidden();
 
-    $this->actingAs($staff)
+    $staffListResponse = $this->actingAs($staff)
         ->getJson('/api/users/'.$member->id.'/sessions')
         ->assertOk()
         ->assertJsonCount(2, 'data');
 
+    $memberSession1Ref = $staffListResponse->json('data.0.id');
+
+    expect($memberSession1Ref)->toBeString()->not->toBe('member-s1');
+
     $this->actingAs($staff)
         ->getJson('/api/users/'.$otherStaff->id.'/sessions')
-        ->assertForbidden();
+        ->assertNotFound();
 
     $this->actingAs($staff)
         ->getJson('/api/users/'.$admin->id.'/sessions')
-        ->assertForbidden();
+        ->assertNotFound();
 
     $this->actingAs($staff)
-        ->deleteJson('/api/users/'.$member->id.'/sessions/member-s1')
+        ->getJson('/api/users/999999/sessions')
+        ->assertNotFound();
+
+    $this->actingAs($staff)
+        ->deleteJson('/api/users/'.$member->id.'/sessions/'.$memberSession1Ref)
         ->assertForbidden();
 
     $this->actingAs($staff)
@@ -172,22 +209,32 @@ test('admin can view and revoke another users sessions while staff can only view
         ->assertJsonCount(1, 'data');
 
     $this->actingAs($admin)
-        ->deleteJson('/api/users/'.$member->id.'/sessions/member-s1')
+        ->deleteJson('/api/users/'.$member->id.'/sessions/'.$memberSession1Ref)
         ->assertNoContent();
 
+    $tokenAfterSingleRevoke = $member->refresh()->remember_token;
+
     expect(DB::table('sessions')->where('user_id', $member->id)->pluck('id')->all())
-        ->toBe(['member-s2']);
+        ->toBe(['member-s2'])
+        ->and($tokenAfterSingleRevoke)->not->toBe('member-initial-token');
+
+    $versionBeforeRevokeAll = (int) $member->auth_version;
 
     $this->actingAs($admin)
         ->deleteJson('/api/users/'.$member->id.'/sessions')
         ->assertNoContent();
 
+    $member->refresh();
+
     expect(DB::table('sessions')->where('user_id', $member->id)->count())->toBe(0)
-        ->and($member->refresh()->remember_token)->not->toBe('member-initial-token');
+        ->and($member->remember_token)->not->toBe($tokenAfterSingleRevoke)
+        ->and($member->auth_version)->toBe($versionBeforeRevokeAll + 1);
 });
 
 test('revoking own current session via own or admin session endpoints logs out caller', function () {
     config(['session.driver' => 'database']);
+
+    $sessionManager = app(SessionManager::class);
 
     $user = User::factory()->create([
         'email' => 'self-revoke@example.com',
@@ -202,11 +249,12 @@ test('revoking own current session via own or admin session endpoints logs out c
         ->assertOk();
 
     $sessionId = DB::table('sessions')->where('user_id', $user->id)->value('id');
+    $sessionRef = $sessionManager->opaqueReference($user, $sessionId);
 
     $this->withCredentials()
         ->withHeaders(['Origin' => 'http://localhost:3000'])
         ->withCookie(config('session.cookie'), $sessionId)
-        ->deleteJson('/api/sessions/'.$sessionId)
+        ->deleteJson('/api/sessions/'.$sessionRef)
         ->assertNoContent();
 
     $this->assertGuest('web');
@@ -227,6 +275,7 @@ test('revoking own current session via own or admin session endpoints logs out c
     session()->flush();
     $this->actingAs($admin, 'web');
     $adminSessionId = Str::random(40);
+    $adminSessionRef = $sessionManager->opaqueReference($admin, $adminSessionId);
     DB::table('sessions')->insert([
         'id' => $adminSessionId,
         'user_id' => $admin->id,
@@ -239,7 +288,7 @@ test('revoking own current session via own or admin session endpoints logs out c
     $this->withCredentials()
         ->withHeaders(['Origin' => 'http://localhost:3000'])
         ->withCookie(config('session.cookie'), $adminSessionId)
-        ->deleteJson('/api/users/'.$admin->id.'/sessions/'.$adminSessionId)
+        ->deleteJson('/api/users/'.$admin->id.'/sessions/'.$adminSessionRef)
         ->assertNoContent();
 
     $this->assertGuest('web');
@@ -278,4 +327,106 @@ test('revoking own current session via own or admin session endpoints logs out c
         ->withCookie(config('session.cookie'), $adminSessionId2)
         ->getJson('/api/user')
         ->assertUnauthorized();
+});
+
+test('session manager rejects unsupported session drivers', function (string $driver) {
+    config(['session.driver' => $driver]);
+
+    expect(fn () => app(SessionManager::class)->assertSupportedDriver())
+        ->toThrow(RuntimeException::class);
+})->with(['file', 'redis', 'cookie']);
+
+test('session manager rotates remember token when revoking a single session', function () {
+    $user = User::factory()->create([
+        'remember_token' => 'before-single-revoke-token',
+    ]);
+
+    DB::table('sessions')->insert([
+        'id' => 'single-revoke-session',
+        'user_id' => $user->id,
+        'ip_address' => '127.0.0.1',
+        'user_agent' => 'Chrome',
+        'payload' => base64_encode('payload'),
+        'last_activity' => now()->timestamp,
+    ]);
+
+    $sessionManager = app(SessionManager::class);
+    $ref = $sessionManager->opaqueReference($user, 'single-revoke-session');
+
+    expect($sessionManager->revokeOne($user, 'single-revoke-session'))->toBeNull()
+        ->and($user->refresh()->remember_token)->toBe('before-single-revoke-token');
+
+    expect($sessionManager->revokeOne($user, $ref))->toBe('single-revoke-session')
+        ->and($user->refresh()->remember_token)->not->toBe('before-single-revoke-token');
+});
+
+test('admin middleware rejects password-only session once two factor is enabled', function () {
+    $admin = User::factory()->admin()->withTwoFactor()->create([
+        'two_factor_version' => 2,
+    ]);
+
+    $this->actingAs($admin)
+        ->withHeaders(['Origin' => 'http://localhost:3000'])
+        ->withSession([
+            'auth.session_version' => (int) $admin->auth_version,
+            'auth.two_factor_verified' => false,
+        ])
+        ->getJson('/api/sessions')
+        ->assertUnauthorized()
+        ->assertJsonPath('code', 'two_factor_verification_required');
+
+    $this->assertGuest('web');
+
+    $this->actingAs($admin)
+        ->withHeaders(['Origin' => 'http://localhost:3000'])
+        ->withSession([
+            'auth.session_version' => (int) $admin->auth_version,
+            'auth.two_factor_verified' => [
+                'user_id' => $admin->id,
+                'version' => 1,
+            ],
+        ])
+        ->getJson('/api/sessions')
+        ->assertUnauthorized()
+        ->assertJsonPath('code', 'two_factor_verification_required');
+
+    $this->assertGuest('web');
+
+    $this->actingAs($admin)
+        ->withHeaders(['Origin' => 'http://localhost:3000'])
+        ->withSession([
+            'auth.session_version' => (int) $admin->auth_version,
+            'auth.two_factor_verified' => [
+                'user_id' => $admin->id,
+                'version' => 2,
+            ],
+        ])
+        ->getJson('/api/sessions')
+        ->assertOk();
+});
+
+test('active middleware invalidates sessions with stale auth version', function () {
+    $user = User::factory()->create([
+        'auth_version' => 3,
+    ]);
+
+    $this->actingAs($user)
+        ->withHeaders(['Origin' => 'http://localhost:3000'])
+        ->withSession([
+            'auth.session_version' => 2,
+        ])
+        ->getJson('/api/user')
+        ->assertUnauthorized()
+        ->assertJsonPath('code', 'session_invalidated');
+
+    $this->assertGuest('web');
+
+    $this->actingAs($user)
+        ->withHeaders(['Origin' => 'http://localhost:3000'])
+        ->withSession([
+            'auth.session_version' => 3,
+        ])
+        ->getJson('/api/user')
+        ->assertOk()
+        ->assertJsonPath('id', $user->id);
 });

@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\User;
 use Closure;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -41,7 +42,7 @@ class CreateAdmin extends Command
                     }
                 },
             ],
-            'password' => ['required', 'string', Password::defaults(), 'confirmed'],
+            'password' => ['bail', 'required', 'string', 'max:128', Password::defaults(), 'confirmed'],
         ]);
 
         if ($validator->fails()) {
@@ -56,7 +57,7 @@ class CreateAdmin extends Command
         $user->forceFill([
             'name' => $name,
             'email' => $email,
-            'password' => $password,
+            'password' => Hash::make($password),
             'role' => UserRole::Admin,
             'is_active' => true,
             'email_verified_at' => now(),

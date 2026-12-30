@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { auth } from '#lib/stores/auth.svelte.js';
+	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { HugeiconsIcon } from '@hugeicons/svelte';
@@ -10,6 +11,8 @@
 
 	let { children }: LayoutProps = $props();
 	let signingOut = $state(false);
+	let signOutUnconfirmed = $state(false);
+	let signOutError = $state<string | null>(null);
 
 	const pathname = $derived(page.url.pathname);
 	const canRenderContent = $derived(
@@ -34,11 +37,14 @@
 		signingOut = true;
 		try {
 			await auth.logout();
+			signOutUnconfirmed = false;
+			signOutError = null;
+			await goto('/login', { replace: true });
 		} catch {
-			auth.clear();
+			signOutUnconfirmed = true;
+			signOutError = 'Sign-out could not be confirmed. Your session may still be active.';
 		} finally {
 			signingOut = false;
-			await goto('/login', { replace: true });
 		}
 	}
 
@@ -53,7 +59,7 @@
 {#if canRenderContent && auth.user}
 	<div class="min-h-screen bg-background">
 		<header class="border-b border-border bg-background">
-			<div class="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+			<div class="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
 				<div class="flex min-w-0 items-center gap-2 sm:gap-6">
 					{#if auth.requiresTwoFactorSetup}
 						<span class="text-base font-medium tracking-tight text-foreground">lemi</span>
@@ -143,7 +149,20 @@
 		</header>
 
 		<main class="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
-			{@render children()}
+			{#if signOutUnconfirmed}
+				<div class="mx-auto max-w-md space-y-4">
+					<Alert variant="destructive">
+						<AlertDescription>
+							{signOutError ?? 'Sign-out could not be confirmed. Your session may still be active.'}
+						</AlertDescription>
+					</Alert>
+					<Button type="button" disabled={signingOut} onclick={handleSignOut}>
+						{signingOut ? 'Signing out...' : 'Retry sign out'}
+					</Button>
+				</div>
+			{:else}
+				{@render children()}
+			{/if}
 		</main>
 	</div>
 {/if}

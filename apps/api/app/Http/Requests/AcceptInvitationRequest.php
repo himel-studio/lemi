@@ -15,8 +15,9 @@ class AcceptInvitationRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'token' => ['bail', 'required', 'string', 'max:256'],
             'name' => ['required', 'string', 'max:255'],
-            'password' => ['required', 'string', Password::defaults(), 'confirmed'],
+            'password' => ['bail', 'required', 'string', 'max:128', Password::defaults(), 'confirmed'],
         ];
     }
 }

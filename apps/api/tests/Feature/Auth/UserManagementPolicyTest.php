@@ -2,10 +2,12 @@
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Models\UserInvitation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
 
 uses(RefreshDatabase::class);
 
@@ -51,8 +53,24 @@ test('user policy matrix enforces role permissions across admin staff and user',
         ->getJson('/api/users/'.$otherUser->id)
         ->assertForbidden();
 
+    $this->actingAs($user)
+        ->getJson('/api/users/999999')
+        ->assertForbidden();
+
+    $this->actingAs($user)
+        ->patchJson('/api/users/'.$otherUser->id.'/status', ['is_active' => false])
+        ->assertForbidden();
+
+    $this->actingAs($user)
+        ->patchJson('/api/users/999999/status', ['is_active' => false])
+        ->assertForbidden();
+
     $this->actingAs($staff)
         ->patchJson('/api/users/'.$user->id, ['name' => 'Nope'])
+        ->assertForbidden();
+
+    $this->actingAs($staff)
+        ->patchJson('/api/users/999999', ['name' => 'Nope'])
         ->assertForbidden();
 
     $this->actingAs($staff)
@@ -62,11 +80,15 @@ test('user policy matrix enforces role permissions across admin staff and user',
 
     $this->actingAs($staff)
         ->patchJson('/api/users/'.$otherStaff->id.'/status', ['is_active' => false])
-        ->assertForbidden();
+        ->assertNotFound();
 
     $this->actingAs($staff)
         ->patchJson('/api/users/'.$admin->id.'/status', ['is_active' => false])
-        ->assertForbidden();
+        ->assertNotFound();
+
+    $this->actingAs($staff)
+        ->patchJson('/api/users/999999/status', ['is_active' => false])
+        ->assertNotFound();
 });
 
 test('blocks self demotion self deactivation and demoting or deactivating last active admin', function () {
@@ -131,6 +153,7 @@ test('deactivating user revokes sessions and blocks active requests with account
 
     DB::table('password_reset_tokens')->insert([
         'email' => $member->email,
+        'user_id' => $member->id,
         'token' => 'pending-reset-token',
         'created_at' => now(),
     ]);
@@ -144,7 +167,7 @@ test('deactivating user revokes sessions and blocks active requests with account
 
     expect($member->refresh()->deactivated_at)->not->toBeNull()
         ->and(DB::table('sessions')->where('user_id', $member->id)->count())->toBe(0)
-        ->and(DB::table('password_reset_tokens')->where('email', $member->email)->exists())->toBeFalse();
+        ->and(DB::table('password_reset_tokens')->where('user_id', $member->id)->exists())->toBeFalse();
 
     $this->actingAs($member)
         ->getJson('/api/user')
@@ -169,6 +192,101 @@ test('deactivating user revokes sessions and blocks active requests with account
         ->assertOk()
         ->assertJsonPath('is_active', true)
         ->assertJsonPath('deactivated_at', null);
+});
+
+test('idempotent status toggles do not bump auth_version or repeat side effects', function () {
+    $admin = User::factory()->admin()->withTwoFactor()->create();
+    $member = User::factory()->create([
+        'remember_token' => 'initial-remember-token',
+    ]);
+
+    $this->actingAs($admin)
+        ->patchJson('/api/users/'.$member->id.'/status', [
+            'is_active' => false,
+        ])
+        ->assertOk()
+        ->assertJsonPath('is_active', false);
+
+    $member->refresh();
+    $authVersionAfterFirst = $member->auth_version;
+    $rememberTokenAfterFirst = $member->remember_token;
+    $deactivatedAtAfterFirst = $member->deactivated_at?->toJSON();
+
+    $this->actingAs($admin)
+        ->patchJson('/api/users/'.$member->id.'/status', [
+            'is_active' => false,
+        ])
+        ->assertOk()
+        ->assertJsonPath('is_active', false);
+
+    $member->refresh();
+
+    expect($member->auth_version)->toBe($authVersionAfterFirst)
+        ->and($member->remember_token)->toBe($rememberTokenAfterFirst)
+        ->and($member->deactivated_at?->toJSON())->toBe($deactivatedAtAfterFirst);
+});
+
+test('demoting or deactivating an admin revokes pending invitations issued by that admin', function () {
+    $primaryAdmin = User::factory()->admin()->withTwoFactor()->create();
+    $demotedAdmin = User::factory()->admin()->withTwoFactor()->create();
+    $deactivatedAdmin = User::factory()->admin()->withTwoFactor()->create();
+
+    $demotedInvite = UserInvitation::query()->create([
+        'name' => 'Demoted Admin Invite',
+        'email' => 'demoted-invite@example.com',
+        'pending_email' => 'demoted-invite@example.com',
+        'role' => UserRole::User,
+        'token_hash' => hash('sha256', str_repeat('p', 64)),
+        'invited_by' => $demotedAdmin->id,
+        'expires_at' => now()->addHours(24),
+    ]);
+
+    $deactivatedInvite = UserInvitation::query()->create([
+        'name' => 'Deactivated Admin Invite',
+        'email' => 'deactivated-invite@example.com',
+        'pending_email' => 'deactivated-invite@example.com',
+        'role' => UserRole::User,
+        'token_hash' => hash('sha256', str_repeat('q', 64)),
+        'invited_by' => $deactivatedAdmin->id,
+        'expires_at' => now()->addHours(24),
+    ]);
+
+    $this->actingAs($primaryAdmin)
+        ->patchJson('/api/users/'.$demotedAdmin->id, [
+            'role' => 'staff',
+        ])
+        ->assertOk()
+        ->assertJsonPath('role', 'staff');
+
+    $this->actingAs($primaryAdmin)
+        ->patchJson('/api/users/'.$deactivatedAdmin->id.'/status', [
+            'is_active' => false,
+        ])
+        ->assertOk()
+        ->assertJsonPath('is_active', false);
+
+    $demotedInvite->refresh();
+    $deactivatedInvite->refresh();
+
+    expect($demotedInvite->status())->toBe('revoked')
+        ->and($demotedInvite->pending_email)->toBeNull()
+        ->and($deactivatedInvite->status())->toBe('revoked')
+        ->and($deactivatedInvite->pending_email)->toBeNull();
+});
+
+test('directory search enforces search length and pagination bounds', function () {
+    $admin = User::factory()->admin()->withTwoFactor()->create();
+
+    $this->actingAs($admin)
+        ->getJson('/api/users?search='.str_repeat('a', 101))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['search']);
+
+    $this->actingAs($admin)
+        ->getJson('/api/users?per_page=100&page=500')
+        ->assertOk()
+        ->assertJsonPath('meta.per_page', 50)
+        ->assertJsonPath('meta.current_page', 100);
 });
 
 test('changing a user role revokes all of that users sessions and rotates remember token', function () {
@@ -265,16 +383,25 @@ test('promoting staff without two factor to admin revokes sessions and enforces 
         ->assertJsonPath('code', 'two_factor_required');
 });
 
-test('updating a user email deletes pending password reset tokens for the previous email', function () {
+test('updating a user email deletes pending password reset tokens by user_id and previous email', function () {
     $admin = User::factory()->admin()->withTwoFactor()->create();
     $user = User::factory()->create([
         'email' => 'old-address@example.com',
     ]);
 
     DB::table('password_reset_tokens')->insert([
-        'email' => $user->email,
-        'token' => Hash::make('pending-token'),
-        'created_at' => now(),
+        [
+            'email' => $user->email,
+            'user_id' => null,
+            'token' => Hash::make('pending-token-by-email'),
+            'created_at' => now(),
+        ],
+        [
+            'email' => 'alias-address@example.com',
+            'user_id' => $user->id,
+            'token' => Hash::make('pending-token-by-user-id'),
+            'created_at' => now(),
+        ],
     ]);
 
     $this->actingAs($admin)
@@ -284,5 +411,6 @@ test('updating a user email deletes pending password reset tokens for the previo
         ->assertOk()
         ->assertJsonPath('email', 'new-address@example.com');
 
-    expect(DB::table('password_reset_tokens')->where('email', 'old-address@example.com')->exists())->toBeFalse();
+    expect(DB::table('password_reset_tokens')->where('email', 'old-address@example.com')->exists())->toBeFalse()
+        ->and(DB::table('password_reset_tokens')->where('user_id', $user->id)->exists())->toBeFalse();
 });

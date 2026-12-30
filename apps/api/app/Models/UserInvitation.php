@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
-#[Fillable(['name', 'email', 'role', 'token_hash', 'invited_by', 'expires_at', 'accepted_at', 'revoked_at'])]
+#[Fillable(['name', 'email', 'pending_email', 'role', 'token_hash', 'invited_by', 'expires_at', 'accepted_at', 'revoked_at'])]
 #[Hidden(['token_hash'])]
 class UserInvitation extends Model
 {
@@ -30,6 +30,29 @@ class UserInvitation extends Model
         return Attribute::make(
             set: fn (?string $value): ?string => $value !== null ? Str::lower(trim($value)) : null,
         );
+    }
+
+    protected function pendingEmail(): Attribute
+    {
+        return Attribute::make(
+            set: fn (?string $value): ?string => $value !== null ? Str::lower(trim($value)) : null,
+        );
+    }
+
+    public function markRevoked(): bool
+    {
+        return $this->forceFill([
+            'revoked_at' => now(),
+            'pending_email' => null,
+        ])->save();
+    }
+
+    public function markAccepted(): bool
+    {
+        return $this->forceFill([
+            'accepted_at' => now(),
+            'pending_email' => null,
+        ])->save();
     }
 
     public function scopePending(Builder $query): Builder

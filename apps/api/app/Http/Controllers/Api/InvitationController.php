@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AcceptInvitationRequest;
+use App\Http\Requests\PreviewInvitationRequest;
 use App\Http\Requests\StoreInvitationRequest;
 use App\Http\Resources\UserInvitationResource;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Notifications\UserInvitationNotification;
+use App\Support\SecurityConfigValidator;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,12 +20,18 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class InvitationController extends Controller
 {
+    private const int MAX_EMAIL_SENDS_PER_HOUR = 5;
+
+    private const int EMAIL_BUDGET_DECAY_SECONDS = 3600;
+
     public function index(Request $request): AnonymousResourceCollection
     {
         Gate::authorize('viewAny', UserInvitation::class);
@@ -58,26 +66,65 @@ class InvitationController extends Controller
     public function store(StoreInvitationRequest $request): JsonResponse
     {
         Gate::authorize('create', UserInvitation::class);
+        SecurityConfigValidator::frontendUrl();
 
         $validated = $request->validated();
+        $canonicalEmail = Str::lower(trim($validated['email']));
+        $deliveryKey = $this->deliveryBudgetKey($request->user(), $canonicalEmail);
+
+        if (RateLimiter::tooManyAttempts($deliveryKey, self::MAX_EMAIL_SENDS_PER_HOUR)) {
+            return response()->json([
+                'message' => 'Too Many Attempts.',
+            ], 429);
+        }
+
         $rawToken = Str::random(64);
         $expiresAt = now()->addHours((int) config('auth.invitation_expires_hours', 72));
 
-        $invitation = DB::transaction(function () use ($validated, $rawToken, $expiresAt, $request): UserInvitation {
-            UserInvitation::query()
-                ->whereRaw('LOWER(email) = ?', [$validated['email']])
-                ->pending()
-                ->update(['revoked_at' => now()]);
+        try {
+            $invitation = DB::transaction(function () use ($validated, $canonicalEmail, $rawToken, $expiresAt, $request): UserInvitation {
+                if (User::query()->whereRaw('LOWER(email) = ?', [$canonicalEmail])->exists()) {
+                    throw ValidationException::withMessages([
+                        'email' => ['A user with this email address already exists.'],
+                    ]);
+                }
 
-            return UserInvitation::query()->create([
-                'name' => $validated['name'] ?? null,
-                'email' => $validated['email'],
-                'role' => $validated['role'],
-                'token_hash' => hash('sha256', $rawToken),
-                'invited_by' => $request->user()->getKey(),
-                'expires_at' => $expiresAt,
-            ]);
-        });
+                $now = now();
+
+                UserInvitation::query()
+                    ->whereRaw('LOWER(email) = ?', [$canonicalEmail])
+                    ->whereNull('accepted_at')
+                    ->whereNull('revoked_at')
+                    ->where('expires_at', '<=', $now)
+                    ->update(['pending_email' => null]);
+
+                UserInvitation::query()
+                    ->whereRaw('LOWER(email) = ?', [$canonicalEmail])
+                    ->whereNull('accepted_at')
+                    ->whereNull('revoked_at')
+                    ->where('expires_at', '>', $now)
+                    ->update([
+                        'revoked_at' => $now,
+                        'pending_email' => null,
+                    ]);
+
+                return UserInvitation::query()->create([
+                    'name' => $validated['name'] ?? null,
+                    'email' => $canonicalEmail,
+                    'pending_email' => $canonicalEmail,
+                    'role' => $validated['role'],
+                    'token_hash' => hash('sha256', $rawToken),
+                    'invited_by' => $request->user()->getKey(),
+                    'expires_at' => $expiresAt,
+                ]);
+            });
+        } catch (UniqueConstraintViolationException) {
+            return response()->json([
+                'message' => 'A pending invitation already exists for this email address.',
+            ], 409);
+        }
+
+        RateLimiter::hit($deliveryKey, self::EMAIL_BUDGET_DECAY_SECONDS);
 
         Notification::route('mail', $invitation->email)
             ->notify(new UserInvitationNotification($invitation, $rawToken));
@@ -87,68 +134,132 @@ class InvitationController extends Controller
             ->setStatusCode(201);
     }
 
-    public function resend(UserInvitation $invitation): JsonResponse
+    public function resend(Request $request, int|string $invitationId): JsonResponse
     {
-        Gate::authorize('resend', $invitation);
+        Gate::authorize('create', UserInvitation::class);
+        SecurityConfigValidator::frontendUrl();
+
+        $parsedId = $this->parseInvitationId($invitationId);
+
+        if ($parsedId === null) {
+            abort(404);
+        }
 
         $rawToken = Str::random(64);
         $expiresAt = now()->addHours((int) config('auth.invitation_expires_hours', 72));
+        $deliveryKey = null;
 
-        $updatedInvitation = DB::transaction(function () use ($invitation, $rawToken, $expiresAt): UserInvitation {
-            $lockedInvitation = UserInvitation::query()
-                ->whereKey($invitation->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
+        try {
+            $result = DB::transaction(function () use ($parsedId, $rawToken, $expiresAt, $request, &$deliveryKey): UserInvitation|JsonResponse {
+                $lockedInvitation = UserInvitation::query()
+                    ->whereKey($parsedId)
+                    ->lockForUpdate()
+                    ->first();
 
-            if ($lockedInvitation->accepted_at !== null || $lockedInvitation->revoked_at !== null) {
-                throw ValidationException::withMessages([
-                    'invitation' => ['Only pending or expired invitations can be resent.'],
-                ]);
-            }
+                if ($lockedInvitation === null) {
+                    abort(404);
+                }
 
-            $email = Str::lower(trim($lockedInvitation->email));
+                Gate::authorize('resend', $lockedInvitation);
 
-            $emailExists = User::query()
-                ->whereRaw('LOWER(email) = ?', [$email])
-                ->exists();
+                if ($lockedInvitation->accepted_at !== null || $lockedInvitation->revoked_at !== null) {
+                    throw ValidationException::withMessages([
+                        'invitation' => ['Only pending or expired invitations can be resent.'],
+                    ]);
+                }
 
-            if ($emailExists) {
-                throw ValidationException::withMessages([
-                    'email' => ['A user with this email address already exists.'],
-                ]);
-            }
+                $email = Str::lower(trim($lockedInvitation->email));
+                $deliveryKey = $this->deliveryBudgetKey($request->user(), $email);
 
-            UserInvitation::query()
-                ->whereKeyNot($lockedInvitation->getKey())
-                ->whereRaw('LOWER(email) = ?', [$email])
-                ->pending()
-                ->update(['revoked_at' => now()]);
+                if (RateLimiter::tooManyAttempts($deliveryKey, self::MAX_EMAIL_SENDS_PER_HOUR)) {
+                    return response()->json([
+                        'message' => 'Too Many Attempts.',
+                    ], 429);
+                }
 
-            $lockedInvitation->forceFill([
-                'token_hash' => hash('sha256', $rawToken),
-                'expires_at' => $expiresAt,
-            ])->save();
+                $emailExists = User::query()
+                    ->whereRaw('LOWER(email) = ?', [$email])
+                    ->exists();
 
-            return $lockedInvitation->refresh()->load('inviter');
-        });
+                if ($emailExists) {
+                    throw ValidationException::withMessages([
+                        'email' => ['A user with this email address already exists.'],
+                    ]);
+                }
 
-        Notification::route('mail', $updatedInvitation->email)
-            ->notify(new UserInvitationNotification($updatedInvitation, $rawToken));
+                $now = now();
 
-        return (new UserInvitationResource($updatedInvitation))
+                UserInvitation::query()
+                    ->whereKeyNot($lockedInvitation->getKey())
+                    ->whereRaw('LOWER(email) = ?', [$email])
+                    ->whereNull('accepted_at')
+                    ->whereNull('revoked_at')
+                    ->where('expires_at', '<=', $now)
+                    ->update(['pending_email' => null]);
+
+                UserInvitation::query()
+                    ->whereKeyNot($lockedInvitation->getKey())
+                    ->whereRaw('LOWER(email) = ?', [$email])
+                    ->whereNull('accepted_at')
+                    ->whereNull('revoked_at')
+                    ->where('expires_at', '>', $now)
+                    ->update([
+                        'revoked_at' => $now,
+                        'pending_email' => null,
+                    ]);
+
+                $lockedInvitation->forceFill([
+                    'token_hash' => hash('sha256', $rawToken),
+                    'expires_at' => $expiresAt,
+                    'invited_by' => $request->user()->getKey(),
+                    'pending_email' => $email,
+                ])->save();
+
+                return $lockedInvitation->refresh()->load('inviter');
+            });
+        } catch (UniqueConstraintViolationException) {
+            return response()->json([
+                'message' => 'A pending invitation already exists for this email address.',
+            ], 409);
+        }
+
+        if ($result instanceof JsonResponse) {
+            return $result;
+        }
+
+        if (is_string($deliveryKey)) {
+            RateLimiter::hit($deliveryKey, self::EMAIL_BUDGET_DECAY_SECONDS);
+        }
+
+        Notification::route('mail', $result->email)
+            ->notify(new UserInvitationNotification($result, $rawToken));
+
+        return (new UserInvitationResource($result))
             ->response()
             ->setStatusCode(200);
     }
 
-    public function destroy(UserInvitation $invitation): Response
+    public function destroy(int|string $invitationId): Response
     {
-        Gate::authorize('delete', $invitation);
+        Gate::authorize('create', UserInvitation::class);
 
-        DB::transaction(function () use ($invitation): void {
+        $parsedId = $this->parseInvitationId($invitationId);
+
+        if ($parsedId === null) {
+            abort(404);
+        }
+
+        DB::transaction(function () use ($parsedId): void {
             $lockedInvitation = UserInvitation::query()
-                ->whereKey($invitation->getKey())
+                ->whereKey($parsedId)
                 ->lockForUpdate()
-                ->firstOrFail();
+                ->first();
+
+            if ($lockedInvitation === null) {
+                abort(404);
+            }
+
+            Gate::authorize('delete', $lockedInvitation);
 
             if ($lockedInvitation->accepted_at !== null) {
                 throw ValidationException::withMessages([
@@ -157,8 +268,10 @@ class InvitationController extends Controller
             }
 
             if ($lockedInvitation->revoked_at === null) {
+                $lockedInvitation->markRevoked();
+            } elseif ($lockedInvitation->pending_email !== null) {
                 $lockedInvitation->forceFill([
-                    'revoked_at' => now(),
+                    'pending_email' => null,
                 ])->save();
             }
         });
@@ -166,11 +279,15 @@ class InvitationController extends Controller
         return response()->noContent();
     }
 
-    public function showByToken(string $token): JsonResponse
+    public function preview(PreviewInvitationRequest $request): JsonResponse
     {
-        $invitation = $this->findByRawToken($token);
+        $token = $request->validated('token');
+        $tokenHash = hash('sha256', $token);
+        $invitation = UserInvitation::query()
+            ->where('token_hash', $tokenHash)
+            ->first();
 
-        if ($invitation === null) {
+        if ($invitation === null || ! hash_equals($invitation->token_hash, $tokenHash)) {
             return response()->json([
                 'message' => 'Invitation not found.',
             ], 404);
@@ -188,33 +305,38 @@ class InvitationController extends Controller
         ], 200);
     }
 
-    public function accept(AcceptInvitationRequest $request, string $token): JsonResponse
+    public function accept(AcceptInvitationRequest $request): JsonResponse
     {
-        $invitation = $this->findByRawToken($token);
-
-        if ($invitation === null) {
-            return response()->json([
-                'message' => 'Invitation not found.',
-            ], 404);
-        }
-
-        if ($errorResponse = $this->inactiveInvitationResponse($invitation)) {
-            return $errorResponse;
-        }
-
         $validated = $request->validated();
+        $tokenHash = hash('sha256', $validated['token']);
 
         try {
-            $user = DB::transaction(function () use ($invitation, $validated): User {
+            $result = DB::transaction(function () use ($tokenHash, $validated): User|JsonResponse {
                 $lockedInvitation = UserInvitation::query()
-                    ->whereKey($invitation->getKey())
+                    ->where('token_hash', $tokenHash)
                     ->lockForUpdate()
-                    ->firstOrFail();
+                    ->first();
 
-                if (! $lockedInvitation->isPending()) {
-                    throw ValidationException::withMessages([
-                        'token' => ['This invitation is no longer valid.'],
-                    ]);
+                if ($lockedInvitation === null || ! hash_equals($lockedInvitation->token_hash, $tokenHash)) {
+                    return response()->json([
+                        'message' => 'Invitation not found.',
+                    ], 404);
+                }
+
+                if ($errorResponse = $this->inactiveInvitationResponse($lockedInvitation)) {
+                    return $errorResponse;
+                }
+
+                $issuer = $lockedInvitation->invited_by !== null
+                    ? User::query()->whereKey($lockedInvitation->invited_by)->lockForUpdate()->first()
+                    : null;
+
+                if ($issuer === null || ! $issuer->is_active || ! $issuer->isAdmin() || ! $issuer->hasTwoFactorEnabled()) {
+                    $lockedInvitation->markRevoked();
+
+                    return response()->json([
+                        'message' => 'This invitation is no longer valid.',
+                    ], 410);
                 }
 
                 $email = Str::lower(trim($lockedInvitation->email));
@@ -229,15 +351,13 @@ class InvitationController extends Controller
                 $user->forceFill([
                     'name' => $validated['name'],
                     'email' => $email,
-                    'password' => $validated['password'],
+                    'password' => Hash::make($validated['password']),
                     'role' => $lockedInvitation->role,
                     'is_active' => true,
                     'email_verified_at' => now(),
                 ])->save();
 
-                $lockedInvitation->forceFill([
-                    'accepted_at' => now(),
-                ])->save();
+                $lockedInvitation->markAccepted();
 
                 return $user;
             });
@@ -247,6 +367,12 @@ class InvitationController extends Controller
             ]);
         }
 
+        if ($result instanceof JsonResponse) {
+            return $result;
+        }
+
+        $user = $result->refresh();
+
         if ($request->hasSession()) {
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -254,16 +380,34 @@ class InvitationController extends Controller
 
         Auth::guard('web')->login($user);
 
-        return (new UserResource($user->refresh()))
+        if ($request->hasSession()) {
+            $request->session()->put('auth.session_version', (int) $user->auth_version);
+            $request->session()->put('auth.two_factor_verified', false);
+        }
+
+        return (new UserResource($user))
             ->response()
             ->setStatusCode(201);
     }
 
-    private function findByRawToken(string $token): ?UserInvitation
+    private function deliveryBudgetKey(User $actor, string $canonicalEmail): string
     {
-        return UserInvitation::query()
-            ->where('token_hash', hash('sha256', $token))
-            ->first();
+        return 'invite-send:'.$actor->getKey().':'.sha1($canonicalEmail);
+    }
+
+    private function parseInvitationId(int|string $invitationId): ?int
+    {
+        if (is_int($invitationId)) {
+            return $invitationId > 0 ? $invitationId : null;
+        }
+
+        if (! ctype_digit($invitationId)) {
+            return null;
+        }
+
+        $parsed = (int) $invitationId;
+
+        return $parsed > 0 ? $parsed : null;
     }
 
     private function inactiveInvitationResponse(UserInvitation $invitation): ?JsonResponse

@@ -48,8 +48,9 @@ export function revokeInvitation(invitationId: number): Promise<void> {
 }
 
 export function previewInvitation(token: string): Promise<InvitationPreview> {
-	return apiRequest<InvitationPreview>(`/api/invitations/${encodeURIComponent(token)}`, {
-		method: 'GET',
+	return apiRequest<InvitationPreview>('/api/invitations/preview', {
+		method: 'POST',
+		body: { token },
 		suppressErrorHandler: true
 	});
 }
@@ -62,9 +63,9 @@ export function acceptInvitation(
 		password_confirmation: string;
 	}
 ): Promise<User> {
-	return apiRequest<User>(`/api/invitations/${encodeURIComponent(token)}/accept`, {
+	return apiRequest<User>('/api/invitations/accept', {
 		method: 'POST',
-		body: payload,
+		body: { token, ...payload },
 		suppressErrorHandler: true
 	});
 }

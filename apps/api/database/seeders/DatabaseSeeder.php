@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
@@ -13,7 +14,7 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
-        if (app()->isProduction()) {
+        if (! app()->environment(['local', 'testing'])) {
             return;
         }
 
@@ -43,7 +44,7 @@ class DatabaseSeeder extends Seeder
             if (! $user->exists) {
                 $user->forceFill([
                     'name' => $account['name'],
-                    'password' => 'Password1234!',
+                    'password' => Hash::make((string) env('SEED_DEMO_PASSWORD', 'Password1234!')),
                     'role' => $account['role'],
                     'is_active' => true,
                     'email_verified_at' => now(),

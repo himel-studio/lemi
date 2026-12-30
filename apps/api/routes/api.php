@@ -13,12 +13,12 @@ Route::get('/health', function () {
     return response()->json(['status' => 'ok']);
 });
 
-Route::get('/invitations/{token}', [InvitationController::class, 'showByToken'])
-    ->middleware('throttle:invitations');
+Route::post('/invitations/preview', [InvitationController::class, 'preview'])
+    ->middleware('throttle:invitations-preview');
 
-Route::post('/invitations/{token}/accept', [InvitationController::class, 'accept'])
+Route::post('/invitations/accept', [InvitationController::class, 'accept'])
     ->withoutMiddleware([EnsureFrontendRequestsAreStateful::class])
-    ->middleware(['web', 'throttle:invitations']);
+    ->middleware(['web', 'throttle:invitations-accept']);
 
 Route::get('/user', function (Request $request): JsonResponse {
     return (new UserResource($request->user()))
@@ -33,21 +33,33 @@ Route::middleware(['auth:sanctum', 'active', 'admin.2fa'])->group(function (): v
     Route::delete('/sessions/{sessionId}', [SessionController::class, 'destroy'])
         ->middleware('throttle:auth-sensitive');
 
-    Route::get('/users', [UserController::class, 'index']);
-    Route::get('/users/{user}', [UserController::class, 'show']);
-    Route::patch('/users/{user}', [UserController::class, 'update']);
-    Route::patch('/users/{user}/status', [UserController::class, 'toggleStatus']);
+    Route::get('/users', [UserController::class, 'index'])
+        ->middleware('throttle:directory-search');
+    Route::get('/users/{userId}', [UserController::class, 'show'])
+        ->whereNumber('userId');
+    Route::patch('/users/{userId}', [UserController::class, 'update'])
+        ->whereNumber('userId')
+        ->middleware('throttle:auth-sensitive');
+    Route::patch('/users/{userId}/status', [UserController::class, 'toggleStatus'])
+        ->whereNumber('userId')
+        ->middleware('throttle:auth-sensitive');
 
-    Route::get('/users/{user}/sessions', [SessionController::class, 'userIndex']);
-    Route::delete('/users/{user}/sessions', [SessionController::class, 'userDestroyAll']);
-    Route::delete('/users/{user}/sessions/{sessionId}', [SessionController::class, 'userDestroy']);
+    Route::get('/users/{userId}/sessions', [SessionController::class, 'userIndex'])
+        ->whereNumber('userId');
+    Route::delete('/users/{userId}/sessions', [SessionController::class, 'userDestroyAll'])
+        ->whereNumber('userId')
+        ->middleware('throttle:auth-sensitive');
+    Route::delete('/users/{userId}/sessions/{sessionId}', [SessionController::class, 'userDestroy'])
+        ->whereNumber('userId')
+        ->middleware('throttle:auth-sensitive');
 
     Route::get('/invitations', [InvitationController::class, 'index']);
     Route::post('/invitations', [InvitationController::class, 'store'])
-        ->middleware('throttle:invitations');
-    Route::post('/invitations/{invitation}/resend', [InvitationController::class, 'resend'])
-        ->whereNumber('invitation')
-        ->middleware('throttle:invitations');
-    Route::delete('/invitations/{invitation}', [InvitationController::class, 'destroy'])
-        ->whereNumber('invitation');
+        ->middleware('throttle:invitations-admin');
+    Route::post('/invitations/{invitationId}/resend', [InvitationController::class, 'resend'])
+        ->whereNumber('invitationId')
+        ->middleware('throttle:invitations-admin');
+    Route::delete('/invitations/{invitationId}', [InvitationController::class, 'destroy'])
+        ->whereNumber('invitationId')
+        ->middleware('throttle:auth-sensitive');
 });
