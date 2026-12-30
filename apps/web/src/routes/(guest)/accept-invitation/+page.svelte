@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { replaceState } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { getFieldError, isApiError } from '#lib/api/client.js';
 	import { acceptInvitation, previewInvitation } from '#lib/api/invitations.js';
@@ -37,7 +37,7 @@
 		if (!paramsCaptured) {
 			token = page.url.searchParams.get('token') ?? '';
 			paramsCaptured = true;
-			void replaceState(page.url.pathname, {});
+			void goto(page.url.pathname, { state: {}, shallow: true, replace: true });
 		}
 
 		const currentToken = token;

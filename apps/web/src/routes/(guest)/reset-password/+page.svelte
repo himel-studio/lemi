@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto, replaceState } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resetPassword } from '#lib/api/auth.js';
 	import { getFieldError, isApiError } from '#lib/api/client.js';
@@ -30,7 +30,7 @@
 				email = initialEmail;
 			}
 			paramsCaptured = true;
-			void replaceState(page.url.pathname, {});
+			void goto(page.url.pathname, { state: {}, shallow: true, replace: true });
 		}
 	});
 
