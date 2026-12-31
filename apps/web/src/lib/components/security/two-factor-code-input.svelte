@@ -54,13 +54,13 @@
 	{#snippet children({ cells })}
 		<InputOTP.Group>
 			{#each cells.slice(0, 3) as cell, index (index)}
-				<InputOTP.Slot {cell} aria-invalid={invalid || undefined} />
+				<InputOTP.Slot {cell} aria-invalid={invalid || undefined} class="size-10 text-base" />
 			{/each}
 		</InputOTP.Group>
-		<InputOTP.Separator />
+		<InputOTP.Separator class="text-muted-foreground/60" />
 		<InputOTP.Group>
 			{#each cells.slice(3, 6) as cell, index (index)}
-				<InputOTP.Slot {cell} aria-invalid={invalid || undefined} />
+				<InputOTP.Slot {cell} aria-invalid={invalid || undefined} class="size-10 text-base" />
 			{/each}
 		</InputOTP.Group>
 	{/snippet}

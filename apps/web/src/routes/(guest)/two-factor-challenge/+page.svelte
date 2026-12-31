@@ -67,7 +67,7 @@
 	<title>Two-factor verification</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6">
+<div class="mx-auto flex w-full max-w-xs flex-col gap-6">
 	<h1 class="text-center text-lg font-medium tracking-tight text-foreground">
 		Two-factor verification
 	</h1>
@@ -80,11 +80,13 @@
 		{/if}
 
 		{#if useRecoveryCode}
-			<Form of={recoveryForm} onsubmit={handleRecoverySubmit} class="flex flex-col gap-4">
+			<Form of={recoveryForm} onsubmit={handleRecoverySubmit} class="flex flex-col gap-6">
 				<Field of={recoveryForm} path={['recovery_code']}>
 					{#snippet children(field)}
 						<div class="flex flex-col gap-2">
-							<Label for="two-factor-recovery-code">Recovery code</Label>
+							<Label for="two-factor-recovery-code" class="font-normal text-muted-foreground">
+								Recovery code
+							</Label>
 							<Input
 								{...field.props}
 								id="two-factor-recovery-code"
@@ -108,11 +110,13 @@
 				</Button>
 			</Form>
 		{:else}
-			<Form of={codeForm} onsubmit={handleCodeSubmit} class="flex flex-col gap-4">
+			<Form of={codeForm} onsubmit={handleCodeSubmit} class="flex flex-col gap-6">
 				<Field of={codeForm} path={['code']}>
 					{#snippet children(field)}
-						<div class="flex flex-col items-center gap-2">
-							<Label for="two-factor-code">Authentication code</Label>
+						<div class="flex flex-col items-center gap-3">
+							<Label for="two-factor-code" class="font-normal text-muted-foreground">
+								Authentication code
+							</Label>
 							<TwoFactorCodeInput
 								id="two-factor-code"
 								fieldProps={field.props}
@@ -137,13 +141,17 @@
 			</Form>
 		{/if}
 
-		<div class="flex flex-col gap-2 pt-2">
-			<Button type="button" variant="outline" class="w-full" onclick={toggleMode}>
+		<div class="flex items-center justify-center gap-6 pt-2 text-sm text-muted-foreground">
+			<button
+				type="button"
+				class="cursor-pointer underline-offset-4 transition-colors duration-150 hover:text-foreground hover:underline"
+				onclick={toggleMode}
+			>
 				{useRecoveryCode ? 'Use authentication code' : 'Use recovery code'}
-			</Button>
+			</button>
 			<a
 				href="/login"
-				class="text-center text-sm text-muted-foreground underline-offset-4 transition-colors duration-150 hover:text-foreground hover:underline"
+				class="underline-offset-4 transition-colors duration-150 hover:text-foreground hover:underline"
 			>
 				Back to sign in
 			</a>

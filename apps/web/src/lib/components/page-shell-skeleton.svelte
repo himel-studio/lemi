@@ -117,21 +117,21 @@
 					</div>
 				</div>
 			{:else if pathname === '/two-factor-challenge'}
-				<div class="flex flex-col gap-6">
+				<div class="mx-auto flex w-full max-w-xs flex-col gap-6">
 					<Skeleton class="mx-auto h-7 w-44" />
-					<div class="flex flex-col gap-4">
-						<div class="flex flex-col items-center gap-2">
-							<Skeleton class="h-4 w-36" />
+					<div class="flex flex-col gap-6">
+						<div class="flex flex-col items-center gap-3">
+							<Skeleton class="h-4 w-32" />
 							<div class="flex items-center gap-2">
-								<Skeleton class="h-9 w-28 rounded-4xl" />
+								<Skeleton class="h-10 w-28 rounded-4xl" />
 								<Skeleton class="h-1 w-3 rounded-full" />
-								<Skeleton class="h-9 w-28 rounded-4xl" />
+								<Skeleton class="h-10 w-28 rounded-4xl" />
 							</div>
 						</div>
 						<Skeleton class="h-9 w-full rounded-4xl" />
-						<div class="flex flex-col gap-2 pt-2">
-							<Skeleton class="h-9 w-full rounded-4xl" />
-							<Skeleton class="mx-auto h-4 w-24" />
+						<div class="flex items-center justify-center gap-6 pt-2">
+							<Skeleton class="h-4 w-28" />
+							<Skeleton class="h-4 w-24" />
 						</div>
 					</div>
 				</div>
@@ -305,18 +305,13 @@
 						</Card>
 					</div>
 				{:else if isTwoFactorSetup}
-					<div class="mx-auto flex max-w-lg flex-col gap-6">
-						<Skeleton class="h-8 w-72 max-w-full" />
-						<Card>
-							<CardHeader>
-								<Skeleton class="h-5 w-36" />
-							</CardHeader>
-							<CardContent class="flex flex-col gap-4">
-								<Skeleton class="h-4 w-full" />
-								<Skeleton class="h-4 w-3/4" />
-								<Skeleton class="h-9 w-28 rounded-4xl" />
-							</CardContent>
-						</Card>
+					<div class="mx-auto flex w-full max-w-sm flex-col items-center gap-6 py-4">
+						<Skeleton class="h-8 w-64 max-w-full" />
+						<div class="flex w-full flex-col items-center gap-2">
+							<Skeleton class="h-4 w-full" />
+							<Skeleton class="h-4 w-3/4" />
+						</div>
+						<Skeleton class="h-9 w-full rounded-4xl" />
 					</div>
 				{:else}
 					<div class="flex flex-col gap-8">

@@ -108,6 +108,7 @@
 	let secretKey = $state('');
 	let recoveryCodes = $state<string[] | null>(null);
 	let confirmingDisable = $state(false);
+	let showSecretKey = $state(false);
 	let copiedSecret = $state(false);
 	let copiedCodes = $state(false);
 
@@ -219,6 +220,7 @@
 			]);
 			qrSvg = qr.svg;
 			secretKey = secret.secretKey;
+			showSecretKey = false;
 			reset(totpForm);
 			enrolling = true;
 		});
@@ -233,6 +235,7 @@
 			enrolling = false;
 			qrSvg = '';
 			secretKey = '';
+			showSecretKey = false;
 			reset(totpForm);
 		} catch (error) {
 			if (isApiError(error) && error.status === 423) {
@@ -260,6 +263,7 @@
 			enrolling = false;
 			qrSvg = '';
 			secretKey = '';
+			showSecretKey = false;
 			await auth.refreshUser();
 			twoFactorNotice = 'Two-factor authentication is now enabled.';
 			try {
@@ -568,42 +572,65 @@
 						{:else}
 							<div class="flex flex-col gap-4">
 								<p class="text-sm text-muted-foreground">
-									Scan this QR code with your authenticator app, or enter the setup key.
+									Scan this QR code with your authenticator app.
 								</p>
 								{#if qrSvg}
-									<div class="inline-block w-fit rounded-xl border border-border bg-white p-4">
+									<div class="inline-block w-fit rounded-xl bg-white p-3 ring-1 ring-foreground/10">
 										<img
 											src={`data:image/svg+xml;utf8,${encodeURIComponent(qrSvg)}`}
 											alt="Two-factor authentication QR code"
-											class="size-48"
+											class="size-44"
 										/>
 									</div>
 								{/if}
 
 								{#if secretKey}
-									<div class="flex flex-col gap-2">
-										<p class="text-sm font-medium text-foreground">Setup key</p>
-										<div class="flex flex-wrap items-center gap-2">
-											<code class="rounded-lg bg-muted px-3 py-1.5 font-mono text-sm text-foreground break-all">
+									{#if !showSecretKey}
+										<div>
+											<button
+												type="button"
+												class="cursor-pointer text-xs text-muted-foreground underline-offset-4 transition-colors duration-150 hover:text-foreground hover:underline"
+												onclick={() => (showSecretKey = true)}
+											>
+												Enter setup key manually
+											</button>
+										</div>
+									{:else}
+										<div class="flex w-fit max-w-full flex-col gap-2 rounded-xl bg-muted/50 px-3 py-3">
+											<code class="font-mono text-xs text-foreground break-all">
 												{secretKey}
 											</code>
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												onclick={() => copyText(secretKey, 'secret')}
-											>
-												{copiedSecret ? 'Copied' : 'Copy key'}
-											</Button>
+											<div class="flex items-center gap-3">
+												<Button
+													type="button"
+													variant="outline"
+													size="xs"
+													onclick={() => copyText(secretKey, 'secret')}
+												>
+													{copiedSecret ? 'Copied' : 'Copy key'}
+												</Button>
+												<button
+													type="button"
+													class="cursor-pointer text-xs text-muted-foreground underline-offset-4 transition-colors duration-150 hover:text-foreground hover:underline"
+													onclick={() => (showSecretKey = false)}
+												>
+													Hide key
+												</button>
+											</div>
 										</div>
-									</div>
+									{/if}
 								{/if}
 
 								<Form of={totpForm} onsubmit={handleTotpSubmit} class="flex flex-col gap-4">
 									<Field of={totpForm} path={['code']}>
 										{#snippet children(field)}
 											<div class="flex flex-col gap-2">
-												<Label for="account-two-factor-code">Authentication code</Label>
+												<Label
+													for="account-two-factor-code"
+													class="font-normal text-muted-foreground"
+												>
+													Authentication code
+												</Label>
 												<TwoFactorCodeInput
 													id="account-two-factor-code"
 													fieldProps={field.props}

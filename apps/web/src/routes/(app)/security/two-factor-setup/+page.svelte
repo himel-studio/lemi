@@ -17,7 +17,6 @@
 	import PasswordConfirmPanel from '#lib/components/security/password-confirm-panel.svelte';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import TwoFactorCodeInput from '#lib/components/security/two-factor-code-input.svelte';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -38,6 +37,7 @@
 	let qrSvg = $state('');
 	let secretKey = $state('');
 	let recoveryCodes = $state<string[]>([]);
+	let showSecretKey = $state(false);
 	let copiedSecret = $state(false);
 	let copiedCodes = $state(false);
 	let verifying = $state(false);
@@ -78,6 +78,7 @@
 
 	async function initializeSetup() {
 		loadingKind = 'setup';
+		showSecretKey = false;
 		step = 'loading';
 		errorMessage = null;
 		try {
@@ -103,6 +104,7 @@
 
 	async function beginEnrollment() {
 		loadingKind = 'setup';
+		showSecretKey = false;
 		step = 'loading';
 		errorMessage = null;
 		try {
@@ -243,182 +245,210 @@
 	<title>Two-factor setup</title>
 </svelte:head>
 
-<div class="mx-auto flex max-w-lg flex-col gap-6">
-	<h1 class="text-2xl font-medium tracking-tight text-foreground">Set up two-factor authentication</h1>
+<div class="mx-auto flex w-full max-w-sm flex-col gap-6 py-4">
+	<h1 class="text-center text-2xl font-medium tracking-tight text-foreground">
+		{#if step === 'recovery'}
+			Save recovery codes
+		{:else if step === 'complete'}
+			Two-factor enabled
+		{:else}
+			Set up two-factor authentication
+		{/if}
+	</h1>
 
-	<Card>
-		<CardHeader>
-			<CardTitle>
-				{#if step === 'recovery'}
-					Save recovery codes
-				{:else if step === 'complete'}
-					Two-factor enabled
-				{:else}
-					Authenticator app
-				{/if}
-			</CardTitle>
-		</CardHeader>
-		<CardContent class="flex flex-col gap-6">
-			{#if errorMessage}
-				<Alert variant="destructive">
-					<AlertDescription>{errorMessage}</AlertDescription>
-				</Alert>
-			{/if}
+	{#if errorMessage}
+		<Alert variant="destructive">
+			<AlertDescription>{errorMessage}</AlertDescription>
+		</Alert>
+	{/if}
 
-			{#if step === 'ready'}
-				<p class="text-sm text-muted-foreground">
-					Use an authenticator app to generate verification codes when you sign in.
-				</p>
-				<div>
-					<Button type="button" onclick={initializeSetup}>Start setup</Button>
+	{#if step === 'ready'}
+		<p class="text-center text-sm text-muted-foreground">
+			Use an authenticator app to generate verification codes when you sign in.
+		</p>
+		<Button type="button" class="w-full" onclick={initializeSetup}>Start setup</Button>
+	{:else if step === 'loading'}
+		<div class="flex flex-col items-center gap-6" role="status" aria-busy="true">
+			<span class="sr-only">Loading two-factor setup</span>
+			{#if loadingKind === 'recovery'}
+				<div class="flex w-full flex-col items-center gap-2">
+					<Skeleton class="h-4 w-full" />
+					<Skeleton class="h-4 w-4/5" />
 				</div>
-			{:else if step === 'loading'}
-				<div class="flex flex-col gap-6" role="status" aria-busy="true">
-					<span class="sr-only">Loading two-factor setup</span>
-					{#if loadingKind === 'recovery'}
-						<div class="flex flex-col gap-2">
-							<Skeleton class="h-4 w-full" />
-							<Skeleton class="h-4 w-4/5" />
-						</div>
-						<div class="grid grid-cols-1 gap-2 rounded-xl bg-muted/50 p-4 sm:grid-cols-2">
-							{#each [0, 1, 2, 3, 4, 5, 6, 7] as idx (idx)}
-								<Skeleton class="h-4 w-28" />
-							{/each}
-						</div>
-						<div class="flex flex-wrap items-center gap-2">
-							<Skeleton class="h-9 w-28 rounded-4xl" />
-							<Skeleton class="h-9 w-36 rounded-4xl" />
-						</div>
-					{:else}
-						<div class="flex flex-col gap-4">
-							<Skeleton class="h-4 w-72 max-w-full" />
-							<div class="inline-block w-fit rounded-xl border border-border p-4">
-								<Skeleton class="size-48 rounded-lg" />
-							</div>
-						</div>
-						<div class="flex flex-col gap-2">
-							<Skeleton class="h-4 w-20" />
-							<div class="flex flex-wrap items-center gap-2">
-								<Skeleton class="h-8 w-52 rounded-lg" />
-								<Skeleton class="h-8 w-20 rounded-4xl" />
-							</div>
-						</div>
-						<div class="flex flex-col gap-2">
-							<Skeleton class="h-4 w-36" />
-							<div class="flex items-center gap-2">
-								<Skeleton class="h-9 w-28 rounded-4xl" />
-								<Skeleton class="h-1 w-3 rounded-full" />
-								<Skeleton class="h-9 w-28 rounded-4xl" />
-							</div>
-						</div>
-						<Skeleton class="h-9 w-36 rounded-4xl" />
-					{/if}
+				<div class="grid w-full grid-cols-1 gap-2 rounded-xl bg-muted/50 p-4 sm:grid-cols-2">
+					{#each [0, 1, 2, 3, 4, 5, 6, 7] as idx (idx)}
+						<Skeleton class="h-4 w-28" />
+					{/each}
 				</div>
-			{:else if step === 'error'}
-				<div>
-					<Button type="button" onclick={initializeSetup}>Try again</Button>
+				<div class="flex w-full flex-col gap-2">
+					<Skeleton class="h-9 w-full rounded-4xl" />
+					<Skeleton class="h-9 w-full rounded-4xl" />
 				</div>
-			{:else if step === 'confirm-password'}
-				<PasswordConfirmPanel onConfirmed={handlePasswordConfirmed} />
-			{:else if step === 'verify'}
-				{#if qrSvg}
-					<div class="flex flex-col gap-4">
-						<p class="text-sm text-muted-foreground">
-							Scan this QR code with your authenticator app, or enter the setup key.
-						</p>
-						<div class="inline-block w-fit rounded-xl border border-border bg-white p-4">
-							<img
-								src={`data:image/svg+xml;utf8,${encodeURIComponent(qrSvg)}`}
-								alt="Two-factor authentication QR code"
-								class="size-48"
-							/>
-						</div>
+			{:else}
+				<Skeleton class="h-4 w-64 max-w-full" />
+				<Skeleton class="size-44 rounded-xl" />
+				<Skeleton class="h-4 w-36" />
+				<div class="flex flex-col items-center gap-3">
+					<Skeleton class="h-4 w-32" />
+					<div class="flex items-center gap-2">
+						<Skeleton class="h-10 w-28 rounded-4xl" />
+						<Skeleton class="h-1 w-3 rounded-full" />
+						<Skeleton class="h-10 w-28 rounded-4xl" />
 					</div>
-				{/if}
-
+				</div>
+				<Skeleton class="h-9 w-full rounded-4xl" />
+			{/if}
+		</div>
+	{:else if step === 'error'}
+		<Button type="button" class="w-full" onclick={initializeSetup}>Try again</Button>
+	{:else if step === 'confirm-password'}
+		<PasswordConfirmPanel onConfirmed={handlePasswordConfirmed} />
+	{:else if step === 'verify'}
+		{#if qrSvg}
+			<div class="flex flex-col items-center gap-4">
+				<p class="text-center text-sm text-muted-foreground">
+					Scan this QR code with your authenticator app.
+				</p>
+				<div class="rounded-xl bg-white p-3 ring-1 ring-foreground/10">
+					<img
+						src={`data:image/svg+xml;utf8,${encodeURIComponent(qrSvg)}`}
+						alt="Two-factor authentication QR code"
+						class="size-44"
+					/>
+				</div>
 				{#if secretKey}
-					<div class="flex flex-col gap-2">
-						<p class="text-sm font-medium text-foreground">Setup key</p>
-						<div class="flex flex-wrap items-center gap-2">
-							<code class="rounded-lg bg-muted px-3 py-1.5 font-mono text-sm text-foreground break-all">
+					{#if !showSecretKey}
+						<button
+							type="button"
+							class="cursor-pointer text-xs text-muted-foreground underline-offset-4 transition-colors duration-150 hover:text-foreground hover:underline"
+							onclick={() => (showSecretKey = true)}
+						>
+							Enter setup key manually
+						</button>
+					{:else}
+						<div class="flex w-full flex-col items-center gap-2 rounded-xl bg-muted/50 px-3 py-3">
+							<code class="font-mono text-xs text-foreground break-all">
 								{secretKey}
 							</code>
+							<div class="flex items-center gap-3">
+								<Button
+									type="button"
+									variant="outline"
+									size="xs"
+									onclick={() => copyText(secretKey, 'secret')}
+								>
+									{copiedSecret ? 'Copied' : 'Copy key'}
+								</Button>
+								<button
+									type="button"
+									class="cursor-pointer text-xs text-muted-foreground underline-offset-4 transition-colors duration-150 hover:text-foreground hover:underline"
+									onclick={() => (showSecretKey = false)}
+								>
+									Hide key
+								</button>
+							</div>
+						</div>
+					{/if}
+				{/if}
+			</div>
+		{:else if secretKey}
+			<div class="flex flex-col items-center gap-2">
+				{#if !showSecretKey}
+					<button
+						type="button"
+						class="cursor-pointer text-xs text-muted-foreground underline-offset-4 transition-colors duration-150 hover:text-foreground hover:underline"
+						onclick={() => (showSecretKey = true)}
+					>
+						Enter setup key manually
+					</button>
+				{:else}
+					<div class="flex w-full flex-col items-center gap-2 rounded-xl bg-muted/50 px-3 py-3">
+						<code class="font-mono text-xs text-foreground break-all">
+							{secretKey}
+						</code>
+						<div class="flex items-center gap-3">
 							<Button
 								type="button"
 								variant="outline"
-								size="sm"
+								size="xs"
 								onclick={() => copyText(secretKey, 'secret')}
 							>
 								{copiedSecret ? 'Copied' : 'Copy key'}
 							</Button>
+							<button
+								type="button"
+								class="cursor-pointer text-xs text-muted-foreground underline-offset-4 transition-colors duration-150 hover:text-foreground hover:underline"
+								onclick={() => (showSecretKey = false)}
+							>
+								Hide key
+							</button>
 						</div>
 					</div>
 				{/if}
+			</div>
+		{/if}
 
-				<Form of={codeForm} onsubmit={handleCodeSubmit} class="flex flex-col gap-4">
-					<Field of={codeForm} path={['code']}>
-						{#snippet children(field)}
-							<div class="flex flex-col gap-2">
-								<Label for="setup-two-factor-code">Authentication code</Label>
-								<TwoFactorCodeInput
-									id="setup-two-factor-code"
-									fieldProps={field.props}
-									value={field.input ?? ''}
-									onValueChange={(value) => field.onInput(value)}
-									invalid={!!field.errors}
-									describedBy={field.errors ? 'setup-two-factor-code-error' : undefined}
-									disabled={verifying || codeForm.isSubmitting}
-								/>
-								{#if field.errors}
-									<p id="setup-two-factor-code-error" class="text-xs font-medium text-destructive">
-										{field.errors[0]}
-									</p>
-								{/if}
-							</div>
-						{/snippet}
-					</Field>
-
-					<div>
-						<Button type="submit" disabled={verifying || codeForm.isSubmitting}>
-							{verifying || codeForm.isSubmitting ? 'Verifying...' : 'Verify and enable'}
-						</Button>
+		<Form of={codeForm} onsubmit={handleCodeSubmit} class="flex flex-col gap-6">
+			<Field of={codeForm} path={['code']}>
+				{#snippet children(field)}
+					<div class="flex flex-col items-center gap-3">
+						<Label for="setup-two-factor-code" class="font-normal text-muted-foreground">
+							Authentication code
+						</Label>
+						<TwoFactorCodeInput
+							id="setup-two-factor-code"
+							fieldProps={field.props}
+							value={field.input ?? ''}
+							onValueChange={(value) => field.onInput(value)}
+							invalid={!!field.errors}
+							describedBy={field.errors ? 'setup-two-factor-code-error' : undefined}
+							disabled={verifying || codeForm.isSubmitting}
+						/>
+						{#if field.errors}
+							<p id="setup-two-factor-code-error" class="text-center text-xs font-medium text-destructive">
+								{field.errors[0]}
+							</p>
+						{/if}
 					</div>
-				</Form>
-			{:else if step === 'recovery'}
-				<p class="text-sm text-muted-foreground">
-					Store these recovery codes in a safe place. Each code can be used once if you lose access to your authenticator app.
-				</p>
+				{/snippet}
+			</Field>
 
-				{#if recoveryCodes.length > 0}
-					<div class="grid grid-cols-1 gap-2 rounded-xl bg-muted/50 p-4 font-mono text-sm sm:grid-cols-2">
-						{#each recoveryCodes as recoveryCode (recoveryCode)}
-							<span>{recoveryCode}</span>
-						{/each}
-					</div>
-				{/if}
+			<Button type="submit" class="w-full" disabled={verifying || codeForm.isSubmitting}>
+				{verifying || codeForm.isSubmitting ? 'Verifying...' : 'Verify and enable'}
+			</Button>
+		</Form>
+	{:else if step === 'recovery'}
+		<p class="text-center text-sm text-muted-foreground">
+			Store these recovery codes in a safe place. Each code can be used once if you lose access to your authenticator app.
+		</p>
 
-				<div class="flex flex-wrap items-center gap-2">
-					{#if recoveryCodes.length > 0}
-						<Button
-							type="button"
-							variant="outline"
-							onclick={() => copyText(recoveryCodes.join('\n'), 'codes')}
-						>
-							{copiedCodes ? 'Copied' : 'Copy codes'}
-						</Button>
-					{/if}
-					<Button type="button" disabled={continuing} onclick={handleContinue}>
-						{continuing ? 'Continuing...' : 'Continue to app'}
-					</Button>
-				</div>
-			{:else}
-				<p class="text-sm text-muted-foreground">
-					Two-factor authentication is already active on your account.
-				</p>
-				<div>
-					<Button href="/">Continue to app</Button>
-				</div>
+		{#if recoveryCodes.length > 0}
+			<div class="grid grid-cols-1 gap-2 rounded-xl bg-muted/50 p-4 font-mono text-sm sm:grid-cols-2">
+				{#each recoveryCodes as recoveryCode (recoveryCode)}
+					<span>{recoveryCode}</span>
+				{/each}
+			</div>
+		{/if}
+
+		<div class="flex flex-col gap-2">
+			<Button type="button" class="w-full" disabled={continuing} onclick={handleContinue}>
+				{continuing ? 'Continuing...' : 'Continue to app'}
+			</Button>
+			{#if recoveryCodes.length > 0}
+				<Button
+					type="button"
+					variant="outline"
+					class="w-full"
+					onclick={() => copyText(recoveryCodes.join('\n'), 'codes')}
+				>
+					{copiedCodes ? 'Copied' : 'Copy codes'}
+				</Button>
 			{/if}
-		</CardContent>
-	</Card>
+		</div>
+	{:else}
+		<p class="text-center text-sm text-muted-foreground">
+			Two-factor authentication is already active on your account.
+		</p>
+		<Button href="/" class="w-full">Continue to app</Button>
+	{/if}
 </div>
