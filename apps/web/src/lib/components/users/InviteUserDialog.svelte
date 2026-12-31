@@ -1,17 +1,15 @@
 <script lang="ts">
-	import { fromAction } from 'svelte/attachments';
-	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { createForm, Field, Form, reset } from '@formisch/svelte';
 	import { createInvitation } from '#lib/api/invitations.js';
 	import { formatRole } from '#lib/format.js';
-	import { applyApiErrors } from '#lib/forms/api-errors.js';
+	import { applyApiErrors, clearFieldErrors } from '#lib/forms/api-errors.js';
 	import { inviteUserSchema, type InviteUserFormValues } from '#lib/schemas/auth.js';
-	import type { UserInvitation } from '#lib/types/auth.js';
+	import type { UserInvitation, UserRole } from '#lib/types/auth.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 
 	interface Props {
@@ -24,60 +22,45 @@
 
 	let formError = $state<string | null>(null);
 
-	const initialData: InviteUserFormValues = {
-		name: '',
-		email: '',
-		role: 'user'
-	};
-
-	const form = superForm(defaults(initialData, zod4Client(inviteUserSchema)), {
-		id: 'invite-user-dialog-form',
-		SPA: true,
-		validators: zod4Client(inviteUserSchema),
-		resetForm: false,
-		onUpdate: async ({ form: updatedForm }) => {
-			formError = null;
-			if (!updatedForm.valid) {
-				return;
-			}
-
-			try {
-				const trimmedName = updatedForm.data.name.trim();
-				const invitation = await createInvitation({
-					name: trimmedName || undefined,
-					email: updatedForm.data.email.trim(),
-					role: updatedForm.data.role
-				});
-				onCreated(invitation);
-				onOpenChange(false);
-			} catch (error) {
-				formError = applyApiErrors(updatedForm, error, {
-					fallbackMessage: 'Unable to send invitation. Try again.'
-				});
-			}
+	const form = createForm({
+		schema: inviteUserSchema,
+		initialInput: {
+			name: '',
+			email: '',
+			role: 'user'
 		}
 	});
 
-	const { form: formData, enhance, submitting } = form;
+	async function handleSubmit(output: InviteUserFormValues) {
+		formError = null;
+		try {
+			const invitation = await createInvitation({
+				name: output.name || undefined,
+				email: output.email,
+				role: output.role
+			});
+			onCreated(invitation);
+			onOpenChange(false);
+		} catch (error) {
+			formError = applyApiErrors(form, error, {
+				fallbackMessage: 'Unable to send invitation. Try again.',
+				fields: ['name', 'email', 'role']
+			});
+		}
+	}
 
 	$effect(() => {
 		if (open) {
 			formError = null;
-			form.errors.clear();
+			clearFieldErrors(form, ['name', 'email', 'role']);
 		} else {
-			form.reset({
-				data: {
-					name: '',
-					email: '',
-					role: 'user'
-				}
-			});
+			reset(form);
 			formError = null;
 		}
 	});
 
 	function handleOpenChange(nextOpen: boolean) {
-		if ($submitting && !nextOpen) {
+		if (form.isSubmitting && !nextOpen) {
 			return;
 		}
 		onOpenChange(nextOpen);
@@ -86,9 +69,9 @@
 
 <Dialog.Root {open} onOpenChange={handleOpenChange}>
 	<Dialog.Content
-		escapeKeydownBehavior={$submitting ? 'ignore' : 'close'}
-		interactOutsideBehavior={$submitting ? 'ignore' : 'close'}
-		showCloseButton={!$submitting}
+		escapeKeydownBehavior={form.isSubmitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={form.isSubmitting ? 'ignore' : 'close'}
+		showCloseButton={!form.isSubmitting}
 	>
 		<Dialog.Header>
 			<Dialog.Title>Invite user</Dialog.Title>
@@ -100,44 +83,70 @@
 			</Alert>
 		{/if}
 
-		<form method="POST" class="flex flex-col gap-4" {@attach fromAction(enhance)} novalidate>
-			<Form.Field {form} name="name">
-				<Form.Control>
-					{#snippet children({ props })}
-						<Form.Label>Name (optional)</Form.Label>
+		<Form of={form} onsubmit={handleSubmit} class="flex flex-col gap-4">
+			<Field of={form} path={['name']}>
+				{#snippet children(field)}
+					<div class="flex flex-col gap-2">
+						<Label for="invite-name">Name (optional)</Label>
 						<Input
-							{...props}
+							{...field.props}
+							id="invite-name"
 							type="text"
 							autocomplete="name"
-							bind:value={$formData.name}
+							value={field.input ?? ''}
+							aria-invalid={!!field.errors}
+							aria-describedby={field.errors ? 'invite-name-error' : undefined}
 						/>
-					{/snippet}
-				</Form.Control>
-				<Form.FieldErrors />
-			</Form.Field>
+						{#if field.errors}
+							<p id="invite-name-error" class="text-xs font-medium text-destructive">
+								{field.errors[0]}
+							</p>
+						{/if}
+					</div>
+				{/snippet}
+			</Field>
 
-			<Form.Field {form} name="email">
-				<Form.Control>
-					{#snippet children({ props })}
-						<Form.Label>Email</Form.Label>
+			<Field of={form} path={['email']}>
+				{#snippet children(field)}
+					<div class="flex flex-col gap-2">
+						<Label for="invite-email">Email</Label>
 						<Input
-							{...props}
+							{...field.props}
+							id="invite-email"
 							type="email"
 							autocomplete="email"
-							bind:value={$formData.email}
+							value={field.input ?? ''}
+							aria-invalid={!!field.errors}
+							aria-describedby={field.errors ? 'invite-email-error' : undefined}
 						/>
-					{/snippet}
-				</Form.Control>
-				<Form.FieldErrors />
-			</Form.Field>
+						{#if field.errors}
+							<p id="invite-email-error" class="text-xs font-medium text-destructive">
+								{field.errors[0]}
+							</p>
+						{/if}
+					</div>
+				{/snippet}
+			</Field>
 
-			<Form.Field {form} name="role">
-				<Form.Control>
-					{#snippet children({ props })}
-						<Form.Label>Role</Form.Label>
-						<Select.Root type="single" name={props.name} bind:value={$formData.role}>
-							<Select.Trigger {...props} class="w-full">
-								<span>{formatRole($formData.role)}</span>
+			<Field of={form} path={['role']}>
+				{#snippet children(field)}
+					{const { oninput, onchange, ...fieldProps } = $derived(field.props)}
+					<div class="flex flex-col gap-2">
+						<Label id="invite-role-label" for="invite-role">Role</Label>
+						<Select.Root
+							type="single"
+							value={field.input ?? 'user'}
+							onValueChange={(value) => field.onInput(value as UserRole)}
+						>
+							<Select.Trigger
+								{...fieldProps}
+								id="invite-role"
+								aria-labelledby="invite-role-label"
+								aria-invalid={!!field.errors}
+								aria-describedby={field.errors ? 'invite-role-error' : undefined}
+								class="w-full"
+							>
+								<span>{formatRole((field.input ?? 'user') as UserRole)}</span>
 							</Select.Trigger>
 							<Select.Content>
 								<Select.Group>
@@ -147,24 +156,28 @@
 								</Select.Group>
 							</Select.Content>
 						</Select.Root>
-					{/snippet}
-				</Form.Control>
-				<Form.FieldErrors />
-			</Form.Field>
+						{#if field.errors}
+							<p id="invite-role-error" class="text-xs font-medium text-destructive">
+								{field.errors[0]}
+							</p>
+						{/if}
+					</div>
+				{/snippet}
+			</Field>
 
 			<Dialog.Footer>
 				<Button
 					type="button"
 					variant="outline"
-					disabled={$submitting}
+					disabled={form.isSubmitting}
 					onclick={() => handleOpenChange(false)}
 				>
 					Cancel
 				</Button>
-				<Form.Button disabled={$submitting}>
-					{$submitting ? 'Sending...' : 'Send invitation'}
-				</Form.Button>
+				<Button type="submit" disabled={form.isSubmitting}>
+					{form.isSubmitting ? 'Sending...' : 'Send invitation'}
+				</Button>
 			</Dialog.Footer>
-		</form>
+		</Form>
 	</Dialog.Content>
 </Dialog.Root>

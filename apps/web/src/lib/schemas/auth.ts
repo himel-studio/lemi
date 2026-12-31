@@ -1,189 +1,130 @@
-import { z } from 'zod';
+import * as v from 'valibot';
 
-const emailSchema = z
-	.string()
-	.trim()
-	.min(1, 'Email is required.')
-	.max(255, 'Email must be 255 characters or fewer.')
-	.pipe(z.email('Enter a valid email address.'));
+const emailSchema = v.pipe(
+	v.string(),
+	v.trim(),
+	v.nonEmpty('Email is required.'),
+	v.maxLength(255, 'Email must be 255 characters or fewer.'),
+	v.email('Enter a valid email address.')
+);
 
-const newPasswordSchema = z.string().superRefine((value, ctx) => {
-	if (value.length === 0) {
-		ctx.addIssue({
-			code: 'custom',
-			message: 'Password is required.'
-		});
-		return;
-	}
+const newPasswordSchema = v.pipe(
+	v.string(),
+	v.nonEmpty('Password is required.'),
+	v.minLength(12, 'Password must be at least 12 characters.'),
+	v.maxLength(128, 'Password must be 128 characters or fewer.'),
+	v.check(
+		(val) => /\p{Ll}/u.test(val) && /\p{Lu}/u.test(val),
+		'Password must include upper and lower case letters.'
+	),
+	v.check((val) => /\p{N}/u.test(val), 'Password must include at least one number.')
+);
 
-	if (value.length < 12) {
-		ctx.addIssue({
-			code: 'custom',
-			message: 'Password must be at least 12 characters.'
-		});
-		return;
-	}
+const totpCodeSchema = v.pipe(
+	v.string(),
+	v.transform((val) => val.replace(/\s+/g, '')),
+	v.nonEmpty('Authentication code is required.'),
+	v.regex(/^\d{6}$/, 'Enter a 6-digit authentication code.')
+);
 
-	if (value.length > 128) {
-		ctx.addIssue({
-			code: 'custom',
-			message: 'Password must be 128 characters or fewer.'
-		});
-		return;
-	}
-
-	if (!/\p{Ll}/u.test(value) || !/\p{Lu}/u.test(value)) {
-		ctx.addIssue({
-			code: 'custom',
-			message: 'Password must include upper and lower case letters.'
-		});
-		return;
-	}
-
-	if (!/\p{N}/u.test(value)) {
-		ctx.addIssue({
-			code: 'custom',
-			message: 'Password must include at least one number.'
-		});
-	}
-});
-
-const totpCodeSchema = z.string().superRefine((value, ctx) => {
-	const normalized = value.replace(/\s+/g, '');
-	if (normalized.length === 0) {
-		ctx.addIssue({
-			code: 'custom',
-			message: 'Authentication code is required.'
-		});
-		return;
-	}
-
-	if (!/^\d{6}$/.test(normalized)) {
-		ctx.addIssue({
-			code: 'custom',
-			message: 'Enter a 6-digit authentication code.'
-		});
-	}
-});
-
-export const loginSchema = z.object({
+export const loginSchema = v.object({
 	email: emailSchema,
-	password: z.string().min(1, 'Password is required.'),
-	remember: z.boolean()
+	password: v.pipe(v.string(), v.nonEmpty('Password is required.')),
+	remember: v.optional(v.boolean(), false)
 });
 
-export const forgotPasswordSchema = z.object({
+export const forgotPasswordSchema = v.object({
 	email: emailSchema
 });
 
-export const resetPasswordSchema = z
-	.object({
+export const resetPasswordSchema = v.pipe(
+	v.object({
 		email: emailSchema,
 		password: newPasswordSchema,
-		password_confirmation: z.string().min(1, 'Confirm your password.')
-	})
-	.superRefine((data, ctx) => {
-		if (data.password_confirmation.length > 0 && data.password !== data.password_confirmation) {
-			ctx.addIssue({
-				code: 'custom',
-				path: ['password_confirmation'],
-				message: 'Passwords do not match.'
-			});
-		}
-	});
+		password_confirmation: v.pipe(v.string(), v.nonEmpty('Confirm your password.'))
+	}),
+	v.forward(
+		v.partialCheck(
+			[['password'], ['password_confirmation']],
+			(input) =>
+				input.password_confirmation.length === 0 ||
+				input.password === input.password_confirmation,
+			'Passwords do not match.'
+		),
+		['password_confirmation']
+	)
+);
 
-export const acceptInvitationSchema = z
-	.object({
-		name: z
-			.string()
-			.trim()
-			.min(1, 'Name is required.')
-			.max(255, 'Name must be 255 characters or fewer.'),
+export const acceptInvitationSchema = v.pipe(
+	v.object({
+		name: v.pipe(
+			v.string(),
+			v.trim(),
+			v.nonEmpty('Name is required.'),
+			v.maxLength(255, 'Name must be 255 characters or fewer.')
+		),
 		password: newPasswordSchema,
-		password_confirmation: z.string().min(1, 'Confirm your password.')
-	})
-	.superRefine((data, ctx) => {
-		if (data.password_confirmation.length > 0 && data.password !== data.password_confirmation) {
-			ctx.addIssue({
-				code: 'custom',
-				path: ['password_confirmation'],
-				message: 'Passwords do not match.'
-			});
-		}
-	});
+		password_confirmation: v.pipe(v.string(), v.nonEmpty('Confirm your password.'))
+	}),
+	v.forward(
+		v.partialCheck(
+			[['password'], ['password_confirmation']],
+			(input) =>
+				input.password_confirmation.length === 0 ||
+				input.password === input.password_confirmation,
+			'Passwords do not match.'
+		),
+		['password_confirmation']
+	)
+);
 
-export const twoFactorChallengeSchema = z
-	.object({
-		mode: z.enum(['code', 'recovery_code']),
-		code: z.string(),
-		recovery_code: z.string()
-	})
-	.superRefine((data, ctx) => {
-		if (data.mode === 'code') {
-			const normalized = data.code.replace(/\s+/g, '');
-			if (normalized.length === 0) {
-				ctx.addIssue({
-					code: 'custom',
-					path: ['code'],
-					message: 'Authentication code is required.'
-				});
-			} else if (!/^\d{6}$/.test(normalized)) {
-				ctx.addIssue({
-					code: 'custom',
-					path: ['code'],
-					message: 'Enter a 6-digit authentication code.'
-				});
-			}
-			return;
-		}
-
-		if (data.recovery_code.trim().length === 0) {
-			ctx.addIssue({
-				code: 'custom',
-				path: ['recovery_code'],
-				message: 'Recovery code is required.'
-			});
-		}
-	});
-
-export const confirmPasswordSchema = z.object({
-	password: z.string().min(1, 'Current password is required.')
-});
-
-export const changePasswordSchema = z
-	.object({
-		current_password: z.string().min(1, 'Current password is required.'),
-		password: newPasswordSchema,
-		password_confirmation: z.string().min(1, 'Confirm your password.')
-	})
-	.superRefine((data, ctx) => {
-		if (data.password_confirmation.length > 0 && data.password !== data.password_confirmation) {
-			ctx.addIssue({
-				code: 'custom',
-				path: ['password_confirmation'],
-				message: 'Passwords do not match.'
-			});
-		}
-	});
-
-export const confirmTwoFactorSchema = z.object({
+export const twoFactorCodeSchema = v.object({
 	code: totpCodeSchema
 });
 
-export const inviteUserSchema = z.object({
-	name: z.string().trim().max(255, 'Name must be 255 characters or fewer.'),
-	email: emailSchema,
-	role: z.enum(['user', 'staff', 'admin'], {
-		error: 'Select a valid role.'
-	})
+export const twoFactorRecoverySchema = v.object({
+	recovery_code: v.pipe(v.string(), v.trim(), v.nonEmpty('Recovery code is required.'))
 });
 
-export type LoginFormValues = z.infer<typeof loginSchema>;
-export type ForgotPasswordFormValues = z.infer<typeof forgotPasswordSchema>;
-export type ResetPasswordFormValues = z.infer<typeof resetPasswordSchema>;
-export type AcceptInvitationFormValues = z.infer<typeof acceptInvitationSchema>;
-export type TwoFactorChallengeFormValues = z.infer<typeof twoFactorChallengeSchema>;
-export type ConfirmPasswordFormValues = z.infer<typeof confirmPasswordSchema>;
-export type ChangePasswordFormValues = z.infer<typeof changePasswordSchema>;
-export type ConfirmTwoFactorFormValues = z.infer<typeof confirmTwoFactorSchema>;
-export type InviteUserFormValues = z.infer<typeof inviteUserSchema>;
+export const confirmPasswordSchema = v.object({
+	password: v.pipe(v.string(), v.nonEmpty('Current password is required.'))
+});
+
+export const changePasswordSchema = v.pipe(
+	v.object({
+		current_password: v.pipe(v.string(), v.nonEmpty('Current password is required.')),
+		password: newPasswordSchema,
+		password_confirmation: v.pipe(v.string(), v.nonEmpty('Confirm your password.'))
+	}),
+	v.forward(
+		v.partialCheck(
+			[['password'], ['password_confirmation']],
+			(input) =>
+				input.password_confirmation.length === 0 ||
+				input.password === input.password_confirmation,
+			'Passwords do not match.'
+		),
+		['password_confirmation']
+	)
+);
+
+export const confirmTwoFactorSchema = v.object({
+	code: totpCodeSchema
+});
+
+export const inviteUserSchema = v.object({
+	name: v.pipe(v.string(), v.trim(), v.maxLength(255, 'Name must be 255 characters or fewer.')),
+	email: emailSchema,
+	role: v.picklist(['user', 'staff', 'admin'], 'Select a valid role.')
+});
+
+export type LoginFormValues = v.InferOutput<typeof loginSchema>;
+export type ForgotPasswordFormValues = v.InferOutput<typeof forgotPasswordSchema>;
+export type ResetPasswordFormValues = v.InferOutput<typeof resetPasswordSchema>;
+export type AcceptInvitationFormValues = v.InferOutput<typeof acceptInvitationSchema>;
+export type TwoFactorCodeFormValues = v.InferOutput<typeof twoFactorCodeSchema>;
+export type TwoFactorRecoveryFormValues = v.InferOutput<typeof twoFactorRecoverySchema>;
+export type ConfirmPasswordFormValues = v.InferOutput<typeof confirmPasswordSchema>;
+export type ChangePasswordFormValues = v.InferOutput<typeof changePasswordSchema>;
+export type ConfirmTwoFactorFormValues = v.InferOutput<typeof confirmTwoFactorSchema>;
+export type InviteUserFormValues = v.InferOutput<typeof inviteUserSchema>;

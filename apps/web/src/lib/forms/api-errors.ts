@@ -1,108 +1,81 @@
 import {
-	setError,
-	type FormPathLeavesWithErrors,
-	type SuperForm,
-	type SuperValidated
-} from 'sveltekit-superforms';
+	getInput,
+	setErrors,
+	type FormSchema,
+	type FormStore,
+	type RequiredPath,
+	type ValidPath
+} from '@formisch/svelte';
+import type * as v from 'valibot';
 import { isApiError } from '#lib/api/client.js';
 
-export interface ApplyApiErrorsOptions<T extends Record<string, unknown>> {
+export type FormFieldKey<TSchema extends FormSchema> = keyof v.InferInput<TSchema> & string;
+
+export interface ApplyApiErrorsOptions<TSchema extends FormSchema> {
 	fallbackMessage: string;
-	fields?: readonly (keyof T & string)[];
+	fields?: readonly FormFieldKey<TSchema>[];
 }
 
-function collectErrorEntries<T extends Record<string, unknown>>(
-	errors: Record<string, string[]>,
-	allowedFields: ReadonlySet<string>
-): {
-	mapped: Array<[FormPathLeavesWithErrors<T>, string[]]>;
-	unmapped: string[];
-} {
-	const mapped: Array<[FormPathLeavesWithErrors<T>, string[]]> = [];
-	const unmapped: string[] = [];
+export function applyApiErrors<TSchema extends FormSchema>(
+	form: FormStore<TSchema>,
+	error: unknown,
+	options: ApplyApiErrorsOptions<TSchema>
+): string | null {
+	if (!isApiError(error)) {
+		return options.fallbackMessage;
+	}
 
-	for (const [field, rawMessages] of Object.entries(errors)) {
+	const inputRecord = getInput(form);
+	const allowedFields = new Set<string>(
+		options.fields ?? (inputRecord && typeof inputRecord === 'object' ? Object.keys(inputRecord) : [])
+	);
+	const unmapped: string[] = [];
+	let mappedCount = 0;
+
+	for (const [field, rawMessages] of Object.entries(error.errors)) {
 		if (!Array.isArray(rawMessages)) {
 			continue;
 		}
-		const messages = rawMessages.filter(
-			(item): item is string => typeof item === 'string' && item.trim().length > 0
-		);
+
+		const messages = rawMessages
+			.filter((item): item is string => typeof item === 'string')
+			.map((item) => item.trim())
+			.filter((item) => item.length > 0);
 		if (messages.length === 0) {
 			continue;
 		}
 
+		const [first, ...rest] = messages;
 		if (allowedFields.has(field)) {
-			mapped.push([field as FormPathLeavesWithErrors<T>, messages]);
+			setErrors<TSchema, RequiredPath>(form, {
+				path: [field] as unknown as ValidPath<v.InferInput<TSchema>, RequiredPath>,
+				errors: [first, ...rest]
+			});
+			mappedCount += 1;
 		} else {
-			unmapped.push(messages[0]);
+			unmapped.push(first);
 		}
 	}
 
-	return { mapped, unmapped };
-}
-
-export function applyApiErrors<T extends Record<string, unknown>, M, In extends Record<string, unknown>>(
-	form: SuperValidated<T, M, In>,
-	error: unknown,
-	options: ApplyApiErrorsOptions<T>
-): string | null {
-	if (!isApiError(error)) {
-		form.valid = false;
-		return options.fallbackMessage;
-	}
-
-	const allowedFields = new Set<string>(options.fields ?? Object.keys(form.data));
-	const { mapped, unmapped } = collectErrorEntries<T>(error.errors, allowedFields);
-
-	for (const [field, messages] of mapped) {
-		setError(form, field, messages);
-	}
-
-	if (mapped.length === 0) {
-		form.valid = false;
-	}
-
 	if (unmapped.length > 0) {
 		return unmapped[0];
 	}
 
-	if (mapped.length === 0 || error.status !== 422) {
+	if (mappedCount === 0 || error.status !== 422) {
 		return error.message;
 	}
 
 	return null;
 }
 
-export function applyApiErrorsToSuperForm<T extends Record<string, unknown>, M>(
-	form: SuperForm<T, M>,
-	error: unknown,
-	options: ApplyApiErrorsOptions<T> & { fields: readonly (keyof T & string)[] }
-): string | null {
-	if (!isApiError(error)) {
-		return options.fallbackMessage;
-	}
-
-	const allowedFields = new Set<string>(options.fields);
-	const { mapped, unmapped } = collectErrorEntries<T>(error.errors, allowedFields);
-
-	if (mapped.length > 0) {
-		form.errors.update((current) => {
-			const next = { ...current } as Record<string, unknown>;
-			for (const [field, messages] of mapped) {
-				next[field as string] = messages;
-			}
-			return next as typeof current;
+export function clearFieldErrors<TSchema extends FormSchema>(
+	form: FormStore<TSchema>,
+	fields: readonly FormFieldKey<TSchema>[]
+): void {
+	for (const field of fields) {
+		setErrors<TSchema, RequiredPath>(form, {
+			path: [field] as unknown as ValidPath<v.InferInput<TSchema>, RequiredPath>,
+			errors: null
 		});
 	}
-
-	if (unmapped.length > 0) {
-		return unmapped[0];
-	}
-
-	if (mapped.length === 0 || error.status !== 422) {
-		return error.message;
-	}
-
-	return null;
 }

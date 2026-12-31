@@ -1,62 +1,49 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { fromAction } from 'svelte/attachments';
 	import { goto } from '$app/navigation';
-	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { createForm, Field, Form } from '@formisch/svelte';
 	import { applyApiErrors } from '#lib/forms/api-errors.js';
-	import { loginSchema } from '#lib/schemas/auth.js';
+	import { loginSchema, type LoginFormValues } from '#lib/schemas/auth.js';
 	import { auth, type LoginNotice } from '#lib/stores/auth.svelte.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
-	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input, PasswordInput } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 
 	let formError = $state<string | null>(null);
 	let loginNotice = $state<LoginNotice | null>(null);
 
-	const form = superForm(
-		defaults(
-			{
-				email: '',
-				password: '',
-				remember: false
-			},
-			zod4Client(loginSchema)
-		),
-		{
-			id: 'login-form',
-			SPA: true,
-			validators: zod4Client(loginSchema),
-			resetForm: false,
-			onUpdate: async ({ form: updatedForm }) => {
-				formError = null;
-				if (!updatedForm.valid) {
-					return;
-				}
-
-				try {
-					const response = await auth.login({
-						email: updatedForm.data.email.trim(),
-						password: updatedForm.data.password,
-						remember: updatedForm.data.remember
-					});
-
-					if ('two_factor' in response) {
-						await goto('/two-factor-challenge');
-						return;
-					}
-				} catch (error) {
-					formError = applyApiErrors(updatedForm, error, {
-						fallbackMessage: 'Unable to sign in. Try again.'
-					});
-				}
-			}
+	const form = createForm({
+		schema: loginSchema,
+		initialInput: {
+			email: '',
+			password: '',
+			remember: false
 		}
-	);
+	});
 
-	const { form: formData, enhance, submitting } = form;
+	async function handleSubmit(output: LoginFormValues) {
+		formError = null;
+		try {
+			const response = await auth.login({
+				email: output.email,
+				password: output.password,
+				remember: output.remember
+			});
+
+			if ('two_factor' in response) {
+				await goto('/two-factor-challenge');
+				return;
+			}
+		} catch (error) {
+			formError = applyApiErrors(form, error, {
+				fallbackMessage: 'Unable to sign in. Try again.',
+				fields: ['email', 'password', 'remember']
+			});
+		}
+	}
 
 	onMount(() => {
 		const initialNotice = auth.consumeLoginNotice();
@@ -105,27 +92,34 @@
 			</Alert>
 		{/if}
 
-		<form method="POST" class="flex flex-col gap-4" {@attach fromAction(enhance)} novalidate>
-			<Form.Field {form} name="email">
-				<Form.Control>
-					{#snippet children({ props })}
-						<Form.Label>Email</Form.Label>
+		<Form of={form} onsubmit={handleSubmit} class="flex flex-col gap-4">
+			<Field of={form} path={['email']}>
+				{#snippet children(field)}
+					<div class="flex flex-col gap-2">
+						<Label for="login-email">Email</Label>
 						<Input
-							{...props}
+							{...field.props}
+							id="login-email"
 							type="email"
 							autocomplete="email"
-							bind:value={$formData.email}
+							value={field.input ?? ''}
+							aria-invalid={!!field.errors}
+							aria-describedby={field.errors ? 'login-email-error' : undefined}
 						/>
-					{/snippet}
-				</Form.Control>
-				<Form.FieldErrors />
-			</Form.Field>
+						{#if field.errors}
+							<p id="login-email-error" class="text-xs font-medium text-destructive">
+								{field.errors[0]}
+							</p>
+						{/if}
+					</div>
+				{/snippet}
+			</Field>
 
-			<Form.Field {form} name="password">
-				<Form.Control>
-					{#snippet children({ props })}
+			<Field of={form} path={['password']}>
+				{#snippet children(field)}
+					<div class="flex flex-col gap-2">
 						<div class="flex items-center justify-between gap-2">
-							<Form.Label>Password</Form.Label>
+							<Label for="login-password">Password</Label>
 							<a
 								href="/forgot-password"
 								class="text-xs text-muted-foreground underline-offset-4 transition-colors duration-150 hover:text-foreground hover:underline"
@@ -134,27 +128,47 @@
 							</a>
 						</div>
 						<PasswordInput
-							{...props}
+							{...field.props}
+							id="login-password"
 							autocomplete="current-password"
-							bind:value={$formData.password}
+							value={field.input ?? ''}
+							aria-invalid={!!field.errors}
+							aria-describedby={field.errors ? 'login-password-error' : undefined}
 						/>
-					{/snippet}
-				</Form.Control>
-				<Form.FieldErrors />
-			</Form.Field>
+						{#if field.errors}
+							<p id="login-password-error" class="text-xs font-medium text-destructive">
+								{field.errors[0]}
+							</p>
+						{/if}
+					</div>
+				{/snippet}
+			</Field>
 
-			<Form.Field {form} name="remember" class="flex-row items-center gap-2">
-				<Form.Control>
-					{#snippet children({ props })}
-						<Switch {...props} bind:checked={$formData.remember} />
-						<Form.Label class="cursor-pointer font-normal">Remember me</Form.Label>
-					{/snippet}
-				</Form.Control>
-			</Form.Field>
+			<Field of={form} path={['remember']}>
+				{#snippet children(field)}
+					{const { oninput, onchange, ...fieldProps } = $derived(field.props)}
+					<div class="flex flex-row items-center gap-2">
+						<Switch
+							{...fieldProps}
+							id="login-remember"
+							aria-labelledby="login-remember-label"
+							checked={field.input ?? false}
+							onCheckedChange={(checked) => field.onInput(checked)}
+						/>
+						<Label
+							id="login-remember-label"
+							for="login-remember"
+							class="cursor-pointer font-normal"
+						>
+							Remember me
+						</Label>
+					</div>
+				{/snippet}
+			</Field>
 
-			<Form.Button class="w-full" disabled={$submitting}>
-				{$submitting ? 'Signing in...' : 'Sign in'}
-			</Form.Button>
-		</form>
+			<Button type="submit" class="w-full" disabled={form.isSubmitting}>
+				{form.isSubmitting ? 'Signing in...' : 'Sign in'}
+			</Button>
+		</Form>
 	</CardContent>
 </Card>

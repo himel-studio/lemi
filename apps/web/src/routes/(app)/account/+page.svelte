@@ -1,9 +1,7 @@
 <script lang="ts">
-	import { fromAction } from 'svelte/attachments';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { defaults, superForm, type SuperValidated } from 'sveltekit-superforms';
-	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { createForm, Field, Form, reset, setErrors } from '@formisch/svelte';
 	import {
 		confirmTwoFactor,
 		disableTwoFactor,
@@ -17,10 +15,11 @@
 	import { isApiError } from '#lib/api/client.js';
 	import { listSessions, revokeOtherSessions, revokeSession } from '#lib/api/sessions.js';
 	import { formatDateTime } from '#lib/format.js';
-	import { applyApiErrors, applyApiErrorsToSuperForm } from '#lib/forms/api-errors.js';
+	import { applyApiErrors } from '#lib/forms/api-errors.js';
 	import {
 		changePasswordSchema,
 		confirmTwoFactorSchema,
+		type ChangePasswordFormValues,
 		type ConfirmTwoFactorFormValues
 	} from '#lib/schemas/auth.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
@@ -30,8 +29,8 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
-	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input, PasswordInput } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -64,49 +63,33 @@
 	let passwordSuccess = $state<string | null>(null);
 	let passwordError = $state<string | null>(null);
 
-	const passwordForm = superForm(
-		defaults(
-			{
-				current_password: '',
-				password: '',
-				password_confirmation: ''
-			},
-			zod4Client(changePasswordSchema)
-		),
-		{
-			id: 'account-change-password-form',
-			SPA: true,
-			validators: zod4Client(changePasswordSchema),
-			resetForm: false,
-			onUpdate: async ({ form: updatedForm }) => {
-				passwordSuccess = null;
-				passwordError = null;
-				if (!updatedForm.valid) {
-					return;
-				}
-
-				try {
-					const response = await updatePassword({
-						current_password: updatedForm.data.current_password,
-						password: updatedForm.data.password,
-						password_confirmation: updatedForm.data.password_confirmation
-					});
-					passwordForm.reset();
-					passwordSuccess = response?.message || 'Password updated.';
-				} catch (error) {
-					passwordError = applyApiErrors(updatedForm, error, {
-						fallbackMessage: 'Unable to update password. Try again.'
-					});
-				}
-			}
+	const passwordForm = createForm({
+		schema: changePasswordSchema,
+		initialInput: {
+			current_password: '',
+			password: '',
+			password_confirmation: ''
 		}
-	);
+	});
 
-	const {
-		form: passwordFormData,
-		enhance: passwordEnhance,
-		submitting: passwordSubmitting
-	} = passwordForm;
+	async function handlePasswordSubmit(output: ChangePasswordFormValues) {
+		passwordSuccess = null;
+		passwordError = null;
+		try {
+			const response = await updatePassword({
+				current_password: output.current_password,
+				password: output.password,
+				password_confirmation: output.password_confirmation
+			});
+			reset(passwordForm);
+			passwordSuccess = response?.message || 'Password updated.';
+		} catch (error) {
+			passwordError = applyApiErrors(passwordForm, error, {
+				fallbackMessage: 'Unable to update password. Try again.',
+				fields: ['current_password', 'password', 'password_confirmation']
+			});
+		}
+	}
 
 	let twoFactorBusy = $state(false);
 	let twoFactorError = $state<string | null>(null);
@@ -128,35 +111,16 @@
 	let codesCopyTimer: ReturnType<typeof setTimeout> | null = null;
 	let recoveryCodesTimer: ReturnType<typeof setTimeout> | null = null;
 
-	const totpForm = superForm(
-		defaults(
-			{
-				code: ''
-			},
-			zod4Client(confirmTwoFactorSchema)
-		),
-		{
-			id: 'account-confirm-two-factor-form',
-			SPA: true,
-			validators: zod4Client(confirmTwoFactorSchema),
-			resetForm: false,
-			onUpdate: async ({ form: updatedForm }) => {
-				twoFactorError = null;
-				twoFactorNotice = null;
-				if (!updatedForm.valid) {
-					return;
-				}
-
-				await confirmEnrollmentCode(updatedForm.data.code.replace(/\s+/g, ''), updatedForm);
-			}
+	const totpForm = createForm({
+		schema: confirmTwoFactorSchema,
+		initialInput: {
+			code: ''
 		}
-	);
+	});
 
-	const {
-		form: totpFormData,
-		enhance: totpEnhance,
-		submitting: totpSubmitting
-	} = totpForm;
+	async function handleTotpSubmit(output: ConfirmTwoFactorFormValues) {
+		await confirmEnrollmentCode(output.code);
+	}
 
 	function clearRecoveryCodes() {
 		if (recoveryCodesTimer) {
@@ -249,7 +213,7 @@
 			]);
 			qrSvg = qr.svg;
 			secretKey = secret.secretKey;
-			totpForm.reset();
+			reset(totpForm);
 			enrolling = true;
 		});
 	}
@@ -263,7 +227,7 @@
 			enrolling = false;
 			qrSvg = '';
 			secretKey = '';
-			totpForm.reset();
+			reset(totpForm);
 		} catch (error) {
 			if (isApiError(error) && error.status === 423) {
 				pendingTwoFactorAction = cancelEnrollment;
@@ -278,20 +242,15 @@
 		}
 	}
 
-	async function confirmEnrollmentCode(
-		cleanCode: string,
-		updatedForm?: SuperValidated<ConfirmTwoFactorFormValues>
-	) {
+	async function confirmEnrollmentCode(cleanCode: string) {
 		twoFactorBusy = true;
 		twoFactorError = null;
 		twoFactorNotice = null;
-		if (!updatedForm) {
-			totpForm.errors.clear();
-		}
+		setErrors(totpForm, { path: ['code'], errors: null });
 
 		try {
 			await confirmTwoFactor({ code: cleanCode });
-			totpForm.reset();
+			reset(totpForm);
 			enrolling = false;
 			qrSvg = '';
 			secretKey = '';
@@ -309,16 +268,10 @@
 				return;
 			}
 
-			if (updatedForm) {
-				twoFactorError = applyApiErrors(updatedForm, error, {
-					fallbackMessage: 'Unable to confirm code. Try again.'
-				});
-			} else {
-				twoFactorError = applyApiErrorsToSuperForm(totpForm, error, {
-					fallbackMessage: 'Unable to confirm code. Try again.',
-					fields: ['code']
-				});
-			}
+			twoFactorError = applyApiErrors(totpForm, error, {
+				fallbackMessage: 'Unable to confirm code. Try again.',
+				fields: ['code']
+			});
 		} finally {
 			twoFactorBusy = false;
 		}
@@ -481,58 +434,94 @@
 						</Alert>
 					{/if}
 
-					<form method="POST" class="flex flex-col gap-4" {@attach fromAction(passwordEnhance)} novalidate>
-						<Form.Field form={passwordForm} name="current_password">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>Current password</Form.Label>
+					<Form of={passwordForm} onsubmit={handlePasswordSubmit} class="flex flex-col gap-4">
+						<Field of={passwordForm} path={['current_password']}>
+							{#snippet children(field)}
+								<div class="flex flex-col gap-2">
+									<Label for="account-current-password">Current password</Label>
 									<PasswordInput
-										{...props}
+										{...field.props}
+										id="account-current-password"
 										autocomplete="current-password"
-										bind:value={$passwordFormData.current_password}
+										value={field.input ?? ''}
+										aria-invalid={!!field.errors}
+										aria-describedby={field.errors
+											? 'account-current-password-error'
+											: undefined}
 									/>
-								{/snippet}
-							</Form.Control>
-							<Form.FieldErrors />
-						</Form.Field>
+									{#if field.errors}
+										<p
+											id="account-current-password-error"
+											class="text-xs font-medium text-destructive"
+										>
+											{field.errors[0]}
+										</p>
+									{/if}
+								</div>
+							{/snippet}
+						</Field>
 
-						<Form.Field form={passwordForm} name="password">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>New password</Form.Label>
+						<Field of={passwordForm} path={['password']}>
+							{#snippet children(field)}
+								<div class="flex flex-col gap-2">
+									<Label for="account-new-password">New password</Label>
 									<PasswordInput
-										{...props}
+										{...field.props}
+										id="account-new-password"
 										autocomplete="new-password"
-										bind:value={$passwordFormData.password}
+										value={field.input ?? ''}
+										aria-invalid={!!field.errors}
+										aria-describedby={field.errors
+											? 'account-new-password-description account-new-password-error'
+											: 'account-new-password-description'}
 									/>
-								{/snippet}
-							</Form.Control>
-							<Form.Description>
-								At least 12 characters, with upper and lower case letters and a number.
-							</Form.Description>
-							<Form.FieldErrors />
-						</Form.Field>
+									<p id="account-new-password-description" class="text-xs text-muted-foreground">
+										At least 12 characters, with upper and lower case letters and a number.
+									</p>
+									{#if field.errors}
+										<p
+											id="account-new-password-error"
+											class="text-xs font-medium text-destructive"
+										>
+											{field.errors[0]}
+										</p>
+									{/if}
+								</div>
+							{/snippet}
+						</Field>
 
-						<Form.Field form={passwordForm} name="password_confirmation">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Form.Label>Confirm password</Form.Label>
+						<Field of={passwordForm} path={['password_confirmation']}>
+							{#snippet children(field)}
+								<div class="flex flex-col gap-2">
+									<Label for="account-confirm-password">Confirm password</Label>
 									<PasswordInput
-										{...props}
+										{...field.props}
+										id="account-confirm-password"
 										autocomplete="new-password"
-										bind:value={$passwordFormData.password_confirmation}
+										value={field.input ?? ''}
+										aria-invalid={!!field.errors}
+										aria-describedby={field.errors
+											? 'account-confirm-password-error'
+											: undefined}
 									/>
-								{/snippet}
-							</Form.Control>
-							<Form.FieldErrors />
-						</Form.Field>
+									{#if field.errors}
+										<p
+											id="account-confirm-password-error"
+											class="text-xs font-medium text-destructive"
+										>
+											{field.errors[0]}
+										</p>
+									{/if}
+								</div>
+							{/snippet}
+						</Field>
 
 						<div>
-							<Form.Button disabled={$passwordSubmitting}>
-								{$passwordSubmitting ? 'Updating...' : 'Update password'}
-							</Form.Button>
+							<Button type="submit" disabled={passwordForm.isSubmitting}>
+								{passwordForm.isSubmitting ? 'Updating...' : 'Update password'}
+							</Button>
 						</div>
-					</form>
+					</Form>
 				</CardContent>
 			</Card>
 		</Tabs.Content>
@@ -604,38 +593,52 @@
 									</div>
 								{/if}
 
-								<form method="POST" class="flex flex-col gap-4" {@attach fromAction(totpEnhance)} novalidate>
-									<Form.Field form={totpForm} name="code">
-										<Form.Control>
-											{#snippet children({ props })}
-												<Form.Label>Authentication code</Form.Label>
+								<Form of={totpForm} onsubmit={handleTotpSubmit} class="flex flex-col gap-4">
+									<Field of={totpForm} path={['code']}>
+										{#snippet children(field)}
+											<div class="flex flex-col gap-2">
+												<Label for="account-two-factor-code">Authentication code</Label>
 												<Input
-													{...props}
+													{...field.props}
+													id="account-two-factor-code"
 													type="text"
 													inputmode="numeric"
 													autocomplete="one-time-code"
 													maxlength={12}
-													bind:value={$totpFormData.code}
+													value={field.input ?? ''}
+													aria-invalid={!!field.errors}
+													aria-describedby={field.errors
+														? 'account-two-factor-code-error'
+														: undefined}
 												/>
-											{/snippet}
-										</Form.Control>
-										<Form.FieldErrors />
-									</Form.Field>
+												{#if field.errors}
+													<p
+														id="account-two-factor-code-error"
+														class="text-xs font-medium text-destructive"
+													>
+														{field.errors[0]}
+													</p>
+												{/if}
+											</div>
+										{/snippet}
+									</Field>
 
 									<div class="flex flex-wrap items-center gap-2">
-										<Form.Button disabled={twoFactorBusy || $totpSubmitting}>
-											{twoFactorBusy || $totpSubmitting ? 'Verifying...' : 'Verify and enable'}
-										</Form.Button>
+										<Button type="submit" disabled={twoFactorBusy || totpForm.isSubmitting}>
+											{twoFactorBusy || totpForm.isSubmitting
+												? 'Verifying...'
+												: 'Verify and enable'}
+										</Button>
 										<Button
 											type="button"
 											variant="outline"
-											disabled={twoFactorBusy || $totpSubmitting}
+											disabled={twoFactorBusy || totpForm.isSubmitting}
 											onclick={cancelEnrollment}
 										>
 											Cancel
 										</Button>
 									</div>
-								</form>
+								</Form>
 							</div>
 						{/if}
 					{:else}

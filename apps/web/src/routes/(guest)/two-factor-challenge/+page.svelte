@@ -1,64 +1,64 @@
 <script lang="ts">
-	import { fromAction } from 'svelte/attachments';
-	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { createForm, Field, Form, reset } from '@formisch/svelte';
 	import { applyApiErrors } from '#lib/forms/api-errors.js';
-	import { twoFactorChallengeSchema, type TwoFactorChallengeFormValues } from '#lib/schemas/auth.js';
+	import {
+		twoFactorCodeSchema,
+		twoFactorRecoverySchema,
+		type TwoFactorCodeFormValues,
+		type TwoFactorRecoveryFormValues
+	} from '#lib/schemas/auth.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
-	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 
+	let useRecoveryCode = $state(false);
 	let formError = $state<string | null>(null);
 
-	const initialData: TwoFactorChallengeFormValues = {
-		mode: 'code',
-		code: '',
-		recovery_code: ''
-	};
-
-	const form = superForm(defaults(initialData, zod4Client(twoFactorChallengeSchema)), {
-		id: 'two-factor-challenge-form',
-		SPA: true,
-		validators: zod4Client(twoFactorChallengeSchema),
-		resetForm: false,
-		onUpdate: async ({ form: updatedForm }) => {
-			formError = null;
-			if (!updatedForm.valid) {
-				return;
-			}
-
-			try {
-				const payload =
-					updatedForm.data.mode === 'recovery_code'
-						? { recovery_code: updatedForm.data.recovery_code.trim() }
-						: { code: updatedForm.data.code.replace(/\s+/g, '') };
-
-				await auth.verifyTwoFactor(payload);
-			} catch (error) {
-				formError = applyApiErrors(updatedForm, error, {
-					fallbackMessage: 'Unable to verify code. Try again.',
-					fields: updatedForm.data.mode === 'recovery_code' ? ['recovery_code'] : ['code']
-				});
-			}
+	const codeForm = createForm({
+		schema: twoFactorCodeSchema,
+		initialInput: {
+			code: ''
 		}
 	});
 
-	const { form: formData, enhance, submitting } = form;
+	const recoveryForm = createForm({
+		schema: twoFactorRecoverySchema,
+		initialInput: {
+			recovery_code: ''
+		}
+	});
 
-	const useRecoveryCode = $derived($formData.mode === 'recovery_code');
+	async function handleCodeSubmit(output: TwoFactorCodeFormValues) {
+		formError = null;
+		try {
+			await auth.verifyTwoFactor({ code: output.code });
+		} catch (error) {
+			formError = applyApiErrors(codeForm, error, {
+				fallbackMessage: 'Unable to verify code. Try again.',
+				fields: ['code']
+			});
+		}
+	}
+
+	async function handleRecoverySubmit(output: TwoFactorRecoveryFormValues) {
+		formError = null;
+		try {
+			await auth.verifyTwoFactor({ recovery_code: output.recovery_code });
+		} catch (error) {
+			formError = applyApiErrors(recoveryForm, error, {
+				fallbackMessage: 'Unable to verify code. Try again.',
+				fields: ['recovery_code']
+			});
+		}
+	}
 
 	function toggleMode() {
-		const nextMode = useRecoveryCode ? 'code' : 'recovery_code';
-		form.reset({
-			data: {
-				mode: nextMode,
-				code: '',
-				recovery_code: ''
-			}
-		});
+		useRecoveryCode = !useRecoveryCode;
+		reset(codeForm);
+		reset(recoveryForm);
 		formError = null;
 	}
 </script>
@@ -80,45 +80,65 @@
 			</Alert>
 		{/if}
 
-		<form method="POST" class="flex flex-col gap-4" {@attach fromAction(enhance)} novalidate>
-			{#if useRecoveryCode}
-				<Form.Field {form} name="recovery_code">
-					<Form.Control>
-						{#snippet children({ props })}
-							<Form.Label>Recovery code</Form.Label>
+		{#if useRecoveryCode}
+			<Form of={recoveryForm} onsubmit={handleRecoverySubmit} class="flex flex-col gap-4">
+				<Field of={recoveryForm} path={['recovery_code']}>
+					{#snippet children(field)}
+						<div class="flex flex-col gap-2">
+							<Label for="two-factor-recovery-code">Recovery code</Label>
 							<Input
-								{...props}
+								{...field.props}
+								id="two-factor-recovery-code"
 								type="text"
 								autocomplete="one-time-code"
-								bind:value={$formData.recovery_code}
+								value={field.input ?? ''}
+								aria-invalid={!!field.errors}
+								aria-describedby={field.errors ? 'two-factor-recovery-code-error' : undefined}
 							/>
-						{/snippet}
-					</Form.Control>
-					<Form.FieldErrors />
-				</Form.Field>
-			{:else}
-				<Form.Field {form} name="code">
-					<Form.Control>
-						{#snippet children({ props })}
-							<Form.Label>Authentication code</Form.Label>
+							{#if field.errors}
+								<p id="two-factor-recovery-code-error" class="text-xs font-medium text-destructive">
+									{field.errors[0]}
+								</p>
+							{/if}
+						</div>
+					{/snippet}
+				</Field>
+
+				<Button type="submit" class="w-full" disabled={recoveryForm.isSubmitting}>
+					{recoveryForm.isSubmitting ? 'Verifying...' : 'Verify'}
+				</Button>
+			</Form>
+		{:else}
+			<Form of={codeForm} onsubmit={handleCodeSubmit} class="flex flex-col gap-4">
+				<Field of={codeForm} path={['code']}>
+					{#snippet children(field)}
+						<div class="flex flex-col gap-2">
+							<Label for="two-factor-code">Authentication code</Label>
 							<Input
-								{...props}
+								{...field.props}
+								id="two-factor-code"
 								type="text"
 								inputmode="numeric"
 								autocomplete="one-time-code"
 								maxlength={12}
-								bind:value={$formData.code}
+								value={field.input ?? ''}
+								aria-invalid={!!field.errors}
+								aria-describedby={field.errors ? 'two-factor-code-error' : undefined}
 							/>
-						{/snippet}
-					</Form.Control>
-					<Form.FieldErrors />
-				</Form.Field>
-			{/if}
+							{#if field.errors}
+								<p id="two-factor-code-error" class="text-xs font-medium text-destructive">
+									{field.errors[0]}
+								</p>
+							{/if}
+						</div>
+					{/snippet}
+				</Field>
 
-			<Form.Button class="w-full" disabled={$submitting}>
-				{$submitting ? 'Verifying...' : 'Verify'}
-			</Form.Button>
-		</form>
+				<Button type="submit" class="w-full" disabled={codeForm.isSubmitting}>
+					{codeForm.isSubmitting ? 'Verifying...' : 'Verify'}
+				</Button>
+			</Form>
+		{/if}
 
 		<div class="flex flex-col gap-2 pt-2">
 			<Button type="button" variant="outline" class="w-full" onclick={toggleMode}>

@@ -1,77 +1,63 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { fromAction } from 'svelte/attachments';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { createForm, Field, Form, reset } from '@formisch/svelte';
 	import { resetPassword } from '#lib/api/auth.js';
 	import { applyApiErrors } from '#lib/forms/api-errors.js';
-	import { resetPasswordSchema } from '#lib/schemas/auth.js';
+	import { resetPasswordSchema, type ResetPasswordFormValues } from '#lib/schemas/auth.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
-	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input, PasswordInput } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 
 	let token = $state('');
 	let paramsCaptured = $state(false);
 	let formError = $state<string | null>(null);
 
-	const form = superForm(
-		defaults(
-			{
-				email: '',
-				password: '',
-				password_confirmation: ''
-			},
-			zod4Client(resetPasswordSchema)
-		),
-		{
-			id: 'reset-password-form',
-			SPA: true,
-			validators: zod4Client(resetPasswordSchema),
-			resetForm: false,
-			onUpdate: async ({ form: updatedForm }) => {
-				formError = null;
-				if (!updatedForm.valid) {
-					return;
-				}
-
-				try {
-					await resetPassword({
-						token,
-						email: updatedForm.data.email.trim(),
-						password: updatedForm.data.password,
-						password_confirmation: updatedForm.data.password_confirmation
-					});
-					auth.setLoginNotice('password_reset');
-					await goto('/login', { replace: true });
-				} catch (error) {
-					formError = applyApiErrors(updatedForm, error, {
-						fallbackMessage: 'Unable to reset password. Try again.'
-					});
-				}
-			}
+	const form = createForm({
+		schema: resetPasswordSchema,
+		initialInput: {
+			email: '',
+			password: '',
+			password_confirmation: ''
 		}
-	);
+	});
 
-	const { form: formData, enhance, submitting } = form;
+	async function handleSubmit(output: ResetPasswordFormValues) {
+		formError = null;
+		try {
+			await resetPassword({
+				token,
+				email: output.email,
+				password: output.password,
+				password_confirmation: output.password_confirmation
+			});
+			auth.setLoginNotice('password_reset');
+			await goto('/login', { replace: true });
+		} catch (error) {
+			formError = applyApiErrors(form, error, {
+				fallbackMessage: 'Unable to reset password. Try again.',
+				fields: ['email', 'password', 'password_confirmation']
+			});
+		}
+	}
 
 	onMount(() => {
 		if (!paramsCaptured) {
 			token = page.url.searchParams.get('token') ?? '';
 			const initialEmail = page.url.searchParams.get('email') ?? '';
 			if (initialEmail) {
-				form.form.update(
-					(current) => ({
-						...current,
-						email: initialEmail
-					}),
-					{ taint: false }
-				);
+				reset(form, {
+					initialInput: {
+						email: initialEmail,
+						password: '',
+						password_confirmation: ''
+					}
+				});
 			}
 			paramsCaptured = true;
 			void goto(page.url.pathname, { state: {}, shallow: true, replace: true });
@@ -118,57 +104,85 @@
 				</Alert>
 			{/if}
 
-			<form method="POST" class="flex flex-col gap-4" {@attach fromAction(enhance)} novalidate>
-				<Form.Field {form} name="email">
-					<Form.Control>
-						{#snippet children({ props })}
-							<Form.Label>Email</Form.Label>
+			<Form of={form} onsubmit={handleSubmit} class="flex flex-col gap-4">
+				<Field of={form} path={['email']}>
+					{#snippet children(field)}
+						<div class="flex flex-col gap-2">
+							<Label for="reset-email">Email</Label>
 							<Input
-								{...props}
+								{...field.props}
+								id="reset-email"
 								type="email"
 								autocomplete="email"
-								bind:value={$formData.email}
+								value={field.input ?? ''}
+								aria-invalid={!!field.errors}
+								aria-describedby={field.errors ? 'reset-email-error' : undefined}
 							/>
-						{/snippet}
-					</Form.Control>
-					<Form.FieldErrors />
-				</Form.Field>
+							{#if field.errors}
+								<p id="reset-email-error" class="text-xs font-medium text-destructive">
+									{field.errors[0]}
+								</p>
+							{/if}
+						</div>
+					{/snippet}
+				</Field>
 
-				<Form.Field {form} name="password">
-					<Form.Control>
-						{#snippet children({ props })}
-							<Form.Label>New password</Form.Label>
+				<Field of={form} path={['password']}>
+					{#snippet children(field)}
+						<div class="flex flex-col gap-2">
+							<Label for="reset-password">New password</Label>
 							<PasswordInput
-								{...props}
+								{...field.props}
+								id="reset-password"
 								autocomplete="new-password"
-								bind:value={$formData.password}
+								value={field.input ?? ''}
+								aria-invalid={!!field.errors}
+								aria-describedby={field.errors
+									? 'reset-password-description reset-password-error'
+									: 'reset-password-description'}
 							/>
-						{/snippet}
-					</Form.Control>
-					<Form.Description>
-						At least 12 characters, with upper and lower case letters and a number.
-					</Form.Description>
-					<Form.FieldErrors />
-				</Form.Field>
+							<p id="reset-password-description" class="text-xs text-muted-foreground">
+								At least 12 characters, with upper and lower case letters and a number.
+							</p>
+							{#if field.errors}
+								<p id="reset-password-error" class="text-xs font-medium text-destructive">
+									{field.errors[0]}
+								</p>
+							{/if}
+						</div>
+					{/snippet}
+				</Field>
 
-				<Form.Field {form} name="password_confirmation">
-					<Form.Control>
-						{#snippet children({ props })}
-							<Form.Label>Confirm password</Form.Label>
+				<Field of={form} path={['password_confirmation']}>
+					{#snippet children(field)}
+						<div class="flex flex-col gap-2">
+							<Label for="reset-password-confirmation">Confirm password</Label>
 							<PasswordInput
-								{...props}
+								{...field.props}
+								id="reset-password-confirmation"
 								autocomplete="new-password"
-								bind:value={$formData.password_confirmation}
+								value={field.input ?? ''}
+								aria-invalid={!!field.errors}
+								aria-describedby={field.errors
+									? 'reset-password-confirmation-error'
+									: undefined}
 							/>
-						{/snippet}
-					</Form.Control>
-					<Form.FieldErrors />
-				</Form.Field>
+							{#if field.errors}
+								<p
+									id="reset-password-confirmation-error"
+									class="text-xs font-medium text-destructive"
+								>
+									{field.errors[0]}
+								</p>
+							{/if}
+						</div>
+					{/snippet}
+				</Field>
 
-				<Form.Button class="w-full" disabled={$submitting}>
-					{$submitting ? 'Resetting...' : 'Reset password'}
-				</Form.Button>
-			</form>
+				<Button type="submit" class="w-full" disabled={form.isSubmitting}>
+					{form.isSubmitting ? 'Resetting...' : 'Reset password'}
+				</Button>
+			</Form>
 
 			<div class="pt-2 text-center">
 				<a

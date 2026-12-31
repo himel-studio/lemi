@@ -1,9 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { fromAction } from 'svelte/attachments';
 	import { goto } from '$app/navigation';
-	import { defaults, superForm, type SuperValidated } from 'sveltekit-superforms';
-	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { createForm, Field, Form, reset, setErrors } from '@formisch/svelte';
 	import {
 		confirmTwoFactor,
 		enableTwoFactor,
@@ -13,15 +11,15 @@
 		getTwoFactorSecretKey
 	} from '#lib/api/auth.js';
 	import { isApiError } from '#lib/api/client.js';
-	import { applyApiErrors, applyApiErrorsToSuperForm } from '#lib/forms/api-errors.js';
+	import { applyApiErrors } from '#lib/forms/api-errors.js';
 	import { confirmTwoFactorSchema, type ConfirmTwoFactorFormValues } from '#lib/schemas/auth.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import PasswordConfirmPanel from '#lib/components/security/PasswordConfirmPanel.svelte';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
-	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 
 	type SetupStep =
@@ -48,30 +46,16 @@
 	let secretCopyTimer: ReturnType<typeof setTimeout> | null = null;
 	let codesCopyTimer: ReturnType<typeof setTimeout> | null = null;
 
-	const form = superForm(
-		defaults(
-			{
-				code: ''
-			},
-			zod4Client(confirmTwoFactorSchema)
-		),
-		{
-			id: 'two-factor-setup-verify-form',
-			SPA: true,
-			validators: zod4Client(confirmTwoFactorSchema),
-			resetForm: false,
-			onUpdate: async ({ form: updatedForm }) => {
-				errorMessage = null;
-				if (!updatedForm.valid) {
-					return;
-				}
-
-				await submitVerificationCode(updatedForm.data.code.replace(/\s+/g, ''), updatedForm);
-			}
+	const codeForm = createForm({
+		schema: confirmTwoFactorSchema,
+		initialInput: {
+			code: ''
 		}
-	);
+	});
 
-	const { form: formData, enhance, submitting } = form;
+	async function handleCodeSubmit(output: ConfirmTwoFactorFormValues) {
+		await submitVerificationCode(output.code);
+	}
 
 	onMount(() => {
 		if (auth.user?.two_factor_enabled && !auth.requiresTwoFactorSetup) {
@@ -126,7 +110,7 @@
 			]);
 			qrSvg = qr.svg;
 			secretKey = secret.secretKey;
-			form.reset();
+			reset(codeForm);
 			step = 'verify';
 		} catch (error) {
 			if (isApiError(error) && error.status === 423) {
@@ -162,19 +146,14 @@
 		}
 	}
 
-	async function submitVerificationCode(
-		cleanCode: string,
-		updatedForm?: SuperValidated<ConfirmTwoFactorFormValues>
-	) {
+	async function submitVerificationCode(cleanCode: string) {
 		verifying = true;
 		errorMessage = null;
-		if (!updatedForm) {
-			form.errors.clear();
-		}
+		setErrors(codeForm, { path: ['code'], errors: null });
 
 		try {
 			await confirmTwoFactor({ code: cleanCode });
-			form.reset();
+			reset(codeForm);
 			pendingVerificationCode = '';
 			await loadRecoveryCodes();
 		} catch (error) {
@@ -185,16 +164,10 @@
 				return;
 			}
 
-			if (updatedForm) {
-				errorMessage = applyApiErrors(updatedForm, error, {
-					fallbackMessage: 'Unable to verify code. Try again.'
-				});
-			} else {
-				errorMessage = applyApiErrorsToSuperForm(form, error, {
-					fallbackMessage: 'Unable to verify code. Try again.',
-					fields: ['code']
-				});
-			}
+			errorMessage = applyApiErrors(codeForm, error, {
+				fallbackMessage: 'Unable to verify code. Try again.',
+				fields: ['code']
+			});
 			step = 'verify';
 		} finally {
 			verifying = false;
@@ -342,30 +315,37 @@
 					</div>
 				{/if}
 
-				<form method="POST" class="flex flex-col gap-4" {@attach fromAction(enhance)} novalidate>
-					<Form.Field {form} name="code">
-						<Form.Control>
-							{#snippet children({ props })}
-								<Form.Label>Authentication code</Form.Label>
+				<Form of={codeForm} onsubmit={handleCodeSubmit} class="flex flex-col gap-4">
+					<Field of={codeForm} path={['code']}>
+						{#snippet children(field)}
+							<div class="flex flex-col gap-2">
+								<Label for="setup-two-factor-code">Authentication code</Label>
 								<Input
-									{...props}
+									{...field.props}
+									id="setup-two-factor-code"
 									type="text"
 									inputmode="numeric"
 									autocomplete="one-time-code"
 									maxlength={12}
-									bind:value={$formData.code}
+									value={field.input ?? ''}
+									aria-invalid={!!field.errors}
+									aria-describedby={field.errors ? 'setup-two-factor-code-error' : undefined}
 								/>
-							{/snippet}
-						</Form.Control>
-						<Form.FieldErrors />
-					</Form.Field>
+								{#if field.errors}
+									<p id="setup-two-factor-code-error" class="text-xs font-medium text-destructive">
+										{field.errors[0]}
+									</p>
+								{/if}
+							</div>
+						{/snippet}
+					</Field>
 
 					<div>
-						<Form.Button disabled={verifying || $submitting}>
-							{verifying || $submitting ? 'Verifying...' : 'Verify and enable'}
-						</Form.Button>
+						<Button type="submit" disabled={verifying || codeForm.isSubmitting}>
+							{verifying || codeForm.isSubmitting ? 'Verifying...' : 'Verify and enable'}
+						</Button>
 					</div>
-				</form>
+				</Form>
 			{:else if step === 'recovery'}
 				<p class="text-sm text-muted-foreground">
 					Store these recovery codes in a safe place. Each code can be used once if you lose access to your authenticator app.

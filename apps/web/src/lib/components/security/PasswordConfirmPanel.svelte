@@ -1,14 +1,12 @@
 <script lang="ts">
-	import { fromAction } from 'svelte/attachments';
-	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { createForm, Field, Form, reset } from '@formisch/svelte';
 	import { confirmPassword } from '#lib/api/auth.js';
 	import { applyApiErrors } from '#lib/forms/api-errors.js';
-	import { confirmPasswordSchema } from '#lib/schemas/auth.js';
+	import { confirmPasswordSchema, type ConfirmPasswordFormValues } from '#lib/schemas/auth.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Form from '#lib/components/ui/form/index.js';
 	import { PasswordInput } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 
 	interface Props {
 		onConfirmed: () => void | Promise<void>;
@@ -18,40 +16,32 @@
 
 	let { onConfirmed, onCancel, submitLabel = 'Confirm password' }: Props = $props();
 
+	const panelId = $props.id();
+	const passwordInputId = `${panelId}-current-password`;
+	const passwordErrorId = `${panelId}-current-password-error`;
+
 	let formError = $state<string | null>(null);
 
-	const form = superForm(
-		defaults(
-			{
-				password: ''
-			},
-			zod4Client(confirmPasswordSchema)
-		),
-		{
-			id: 'password-confirm-panel-form',
-			SPA: true,
-			validators: zod4Client(confirmPasswordSchema),
-			resetForm: false,
-			onUpdate: async ({ form: updatedForm }) => {
-				formError = null;
-				if (!updatedForm.valid) {
-					return;
-				}
-
-				try {
-					await confirmPassword({ password: updatedForm.data.password });
-					form.reset();
-					await onConfirmed();
-				} catch (error) {
-					formError = applyApiErrors(updatedForm, error, {
-						fallbackMessage: 'Unable to confirm password. Try again.'
-					});
-				}
-			}
+	const form = createForm({
+		schema: confirmPasswordSchema,
+		initialInput: {
+			password: ''
 		}
-	);
+	});
 
-	const { form: formData, enhance, submitting } = form;
+	async function handleSubmit(output: ConfirmPasswordFormValues) {
+		formError = null;
+		try {
+			await confirmPassword({ password: output.password });
+			reset(form);
+			await onConfirmed();
+		} catch (error) {
+			formError = applyApiErrors(form, error, {
+				fallbackMessage: 'Unable to confirm password. Try again.',
+				fields: ['password']
+			});
+		}
+	}
 </script>
 
 <div class="flex flex-col gap-4 rounded-xl bg-muted/40 p-4">
@@ -63,30 +53,37 @@
 		</Alert>
 	{/if}
 
-	<form method="POST" class="flex flex-col gap-4" {@attach fromAction(enhance)} novalidate>
-		<Form.Field {form} name="password">
-			<Form.Control>
-				{#snippet children({ props })}
-					<Form.Label>Current password</Form.Label>
+	<Form of={form} onsubmit={handleSubmit} class="flex flex-col gap-4">
+		<Field of={form} path={['password']}>
+			{#snippet children(field)}
+				<div class="flex flex-col gap-2">
+					<Label for={passwordInputId}>Current password</Label>
 					<PasswordInput
-						{...props}
+						{...field.props}
+						id={passwordInputId}
 						autocomplete="current-password"
-						bind:value={$formData.password}
+						value={field.input ?? ''}
+						aria-invalid={!!field.errors}
+						aria-describedby={field.errors ? passwordErrorId : undefined}
 					/>
-				{/snippet}
-			</Form.Control>
-			<Form.FieldErrors />
-		</Form.Field>
+					{#if field.errors}
+						<p id={passwordErrorId} class="text-xs font-medium text-destructive">
+							{field.errors[0]}
+						</p>
+					{/if}
+				</div>
+			{/snippet}
+		</Field>
 
 		<div class="flex flex-wrap items-center gap-2">
-			<Form.Button disabled={$submitting}>
-				{$submitting ? 'Confirming...' : submitLabel}
-			</Form.Button>
+			<Button type="submit" disabled={form.isSubmitting}>
+				{form.isSubmitting ? 'Confirming...' : submitLabel}
+			</Button>
 			{#if onCancel}
-				<Button type="button" variant="outline" disabled={$submitting} onclick={onCancel}>
+				<Button type="button" variant="outline" disabled={form.isSubmitting} onclick={onCancel}>
 					Cancel
 				</Button>
 			{/if}
 		</div>
-	</form>
+	</Form>
 </div>

@@ -1,51 +1,38 @@
 <script lang="ts">
-	import { fromAction } from 'svelte/attachments';
-	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { createForm, Field, Form } from '@formisch/svelte';
 	import { forgotPassword } from '#lib/api/auth.js';
 	import { applyApiErrors } from '#lib/forms/api-errors.js';
-	import { forgotPasswordSchema } from '#lib/schemas/auth.js';
+	import { forgotPasswordSchema, type ForgotPasswordFormValues } from '#lib/schemas/auth.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
-	import * as Form from '#lib/components/ui/form/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 
 	let confirmationMessage = $state<string | null>(null);
 	let formError = $state<string | null>(null);
 
-	const form = superForm(
-		defaults(
-			{
-				email: ''
-			},
-			zod4Client(forgotPasswordSchema)
-		),
-		{
-			id: 'forgot-password-form',
-			SPA: true,
-			validators: zod4Client(forgotPasswordSchema),
-			resetForm: false,
-			onUpdate: async ({ form: updatedForm }) => {
-				confirmationMessage = null;
-				formError = null;
-				if (!updatedForm.valid) {
-					return;
-				}
-
-				try {
-					const response = await forgotPassword({ email: updatedForm.data.email.trim() });
-					confirmationMessage =
-						response?.message || 'If an account matches that email, a reset link has been sent.';
-				} catch (error) {
-					formError = applyApiErrors(updatedForm, error, {
-						fallbackMessage: 'Unable to send reset link. Try again.'
-					});
-				}
-			}
+	const form = createForm({
+		schema: forgotPasswordSchema,
+		initialInput: {
+			email: ''
 		}
-	);
+	});
 
-	const { form: formData, enhance, submitting } = form;
+	async function handleSubmit(output: ForgotPasswordFormValues) {
+		confirmationMessage = null;
+		formError = null;
+		try {
+			const response = await forgotPassword({ email: output.email });
+			confirmationMessage =
+				response?.message || 'If an account matches that email, a reset link has been sent.';
+		} catch (error) {
+			formError = applyApiErrors(form, error, {
+				fallbackMessage: 'Unable to send reset link. Try again.',
+				fields: ['email']
+			});
+		}
+	}
 </script>
 
 <svelte:head>
@@ -71,26 +58,33 @@
 			</Alert>
 		{/if}
 
-		<form method="POST" class="flex flex-col gap-4" {@attach fromAction(enhance)} novalidate>
-			<Form.Field {form} name="email">
-				<Form.Control>
-					{#snippet children({ props })}
-						<Form.Label>Email</Form.Label>
+		<Form of={form} onsubmit={handleSubmit} class="flex flex-col gap-4">
+			<Field of={form} path={['email']}>
+				{#snippet children(field)}
+					<div class="flex flex-col gap-2">
+						<Label for="forgot-email">Email</Label>
 						<Input
-							{...props}
+							{...field.props}
+							id="forgot-email"
 							type="email"
 							autocomplete="email"
-							bind:value={$formData.email}
+							value={field.input ?? ''}
+							aria-invalid={!!field.errors}
+							aria-describedby={field.errors ? 'forgot-email-error' : undefined}
 						/>
-					{/snippet}
-				</Form.Control>
-				<Form.FieldErrors />
-			</Form.Field>
+						{#if field.errors}
+							<p id="forgot-email-error" class="text-xs font-medium text-destructive">
+								{field.errors[0]}
+							</p>
+						{/if}
+					</div>
+				{/snippet}
+			</Field>
 
-			<Form.Button class="w-full" disabled={$submitting}>
-				{$submitting ? 'Sending...' : 'Send reset link'}
-			</Form.Button>
-		</form>
+			<Button type="submit" class="w-full" disabled={form.isSubmitting}>
+				{form.isSubmitting ? 'Sending...' : 'Send reset link'}
+			</Button>
+		</Form>
 
 		<div class="pt-2 text-center">
 			<a
