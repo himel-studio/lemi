@@ -30,6 +30,7 @@ services:
     build:
       context: ./apps/api
       dockerfile: Dockerfile
+    image: lemi-api
     container_name: lemi-api
     restart: unless-stopped
     ports:
@@ -59,6 +60,37 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 10s
+
+  queue:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    image: lemi-api
+    container_name: lemi-queue
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "--sleep=1", "--tries=3", "--timeout=60"]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_PASSWORD: ${DB_PASSWORD:-lemi_local_dev_password}
+      APP_URL: http://localhost:8000
+      FRONTEND_URL: http://localhost:3000
+      MAIL_MAILER: smtp
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ./apps/api:/var/www/html
+      - /var/www/html/vendor
+      - /var/www/html/bootstrap/cache
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'artisan queue:work' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
       start_period: 10s
 
   web:
