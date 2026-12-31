@@ -12,6 +12,10 @@
 <div
 	bind:this={ref}
 	data-slot="skeleton"
-	class={cn("bg-muted rounded-xl animate-pulse", className)}
+	aria-hidden="true"
+	class={cn(
+		"relative overflow-hidden rounded-md bg-foreground/[0.06] dark:bg-foreground/[0.08] before:pointer-events-none before:absolute before:inset-0 before:-translate-x-full before:bg-linear-to-r before:from-transparent before:via-foreground/[0.06] before:to-transparent motion-safe:before:animate-[skeleton-shimmer_1.6s_ease-in-out_infinite] motion-reduce:before:hidden dark:before:via-foreground/[0.08]",
+		className
+	)}
 	{...restProps}
 ></div>

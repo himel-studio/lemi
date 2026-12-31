@@ -41,6 +41,17 @@
 		'revoked',
 		'expired'
 	]);
+	const USER_SKELETON_ROWS = [
+		{ name: 'w-28', email: 'w-44' },
+		{ name: 'w-36', email: 'w-52' },
+		{ name: 'w-32', email: 'w-40' },
+		{ name: 'w-24', email: 'w-48' }
+	];
+	const INVITATION_SKELETON_ROWS = [
+		{ email: 'w-48', name: 'w-28' },
+		{ email: 'w-40', name: 'w-32' },
+		{ email: 'w-52', name: 'w-24' }
+	];
 
 	$effect(() => {
 		if (auth.initialized && auth.isAuthenticated && !auth.canManageUsers) {
@@ -514,11 +525,51 @@
 				{/if}
 
 				{#if usersLoading && !usersLoaded}
-					<div class="space-y-3">
-						<Skeleton class="h-10 w-full" />
-						<Skeleton class="h-10 w-full" />
-						<Skeleton class="h-10 w-full" />
-						<Skeleton class="h-10 w-full" />
+					<div
+						class="overflow-x-auto rounded-2xl border border-border"
+						role="status"
+						aria-busy="true"
+					>
+						<span class="sr-only">Loading users</span>
+						<Table.Root>
+							<Table.Header>
+								<Table.Row>
+									<Table.Head>Name</Table.Head>
+									<Table.Head>Email</Table.Head>
+									<Table.Head>Role</Table.Head>
+									<Table.Head>Status</Table.Head>
+									<Table.Head class="text-right">Actions</Table.Head>
+								</Table.Row>
+							</Table.Header>
+							<Table.Body>
+								{#each USER_SKELETON_ROWS as row, index (index)}
+									<Table.Row>
+										<Table.Cell>
+											<Skeleton class={`h-4 ${row.name}`} />
+										</Table.Cell>
+										<Table.Cell>
+											<Skeleton class={`h-4 ${row.email}`} />
+										</Table.Cell>
+										<Table.Cell>
+											{#if auth.isAdmin}
+												<Skeleton class="h-8 w-28 rounded-4xl" />
+											{:else}
+												<Skeleton class="h-4 w-14" />
+											{/if}
+										</Table.Cell>
+										<Table.Cell>
+											<Skeleton class="h-4 w-14" />
+										</Table.Cell>
+										<Table.Cell class="text-right">
+											<div class="inline-flex items-center justify-end gap-2">
+												<Skeleton class="h-8 w-20 rounded-4xl" />
+												<Skeleton class="h-8 w-24 rounded-4xl" />
+											</div>
+										</Table.Cell>
+									</Table.Row>
+								{/each}
+							</Table.Body>
+						</Table.Root>
 					</div>
 				{:else if usersLoaded && users.length === 0}
 					<p class="py-8 text-sm text-muted-foreground">No users match the current filters.</p>
@@ -687,10 +738,55 @@
 				{/if}
 
 				{#if invitationsLoading && !invitationsLoaded}
-					<div class="space-y-3">
-						<Skeleton class="h-10 w-full" />
-						<Skeleton class="h-10 w-full" />
-						<Skeleton class="h-10 w-full" />
+					<div
+						class="overflow-x-auto rounded-2xl border border-border"
+						role="status"
+						aria-busy="true"
+					>
+						<span class="sr-only">Loading invitations</span>
+						<Table.Root>
+							<Table.Header>
+								<Table.Row>
+									<Table.Head>Email</Table.Head>
+									<Table.Head>Name</Table.Head>
+									<Table.Head>Role</Table.Head>
+									<Table.Head>Status</Table.Head>
+									<Table.Head>Expires</Table.Head>
+									{#if auth.isAdmin}
+										<Table.Head class="text-right">Actions</Table.Head>
+									{/if}
+								</Table.Row>
+							</Table.Header>
+							<Table.Body>
+								{#each INVITATION_SKELETON_ROWS as row, index (index)}
+									<Table.Row>
+										<Table.Cell>
+											<Skeleton class={`h-4 ${row.email}`} />
+										</Table.Cell>
+										<Table.Cell>
+											<Skeleton class={`h-4 ${row.name}`} />
+										</Table.Cell>
+										<Table.Cell>
+											<Skeleton class="h-4 w-14" />
+										</Table.Cell>
+										<Table.Cell>
+											<Skeleton class="h-5 w-16 rounded-full" />
+										</Table.Cell>
+										<Table.Cell>
+											<Skeleton class="h-4 w-24" />
+										</Table.Cell>
+										{#if auth.isAdmin}
+											<Table.Cell class="text-right">
+												<div class="inline-flex items-center justify-end gap-2">
+													<Skeleton class="h-8 w-16 rounded-4xl" />
+													<Skeleton class="h-8 w-16 rounded-4xl" />
+												</div>
+											</Table.Cell>
+										{/if}
+									</Table.Row>
+								{/each}
+							</Table.Body>
+						</Table.Root>
 					</div>
 				{:else if invitationsLoaded && invitations.length === 0}
 					<p class="py-8 text-sm text-muted-foreground">

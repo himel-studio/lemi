@@ -32,6 +32,7 @@
 		| 'error';
 
 	let step = $state<SetupStep>('ready');
+	let loadingKind = $state<'setup' | 'recovery'>('setup');
 	let pendingResume = $state<'start' | 'confirm' | 'recovery'>('start');
 	let pendingVerificationCode = $state('');
 	let qrSvg = $state('');
@@ -76,6 +77,7 @@
 	});
 
 	async function initializeSetup() {
+		loadingKind = 'setup';
 		step = 'loading';
 		errorMessage = null;
 		try {
@@ -100,6 +102,7 @@
 	}
 
 	async function beginEnrollment() {
+		loadingKind = 'setup';
 		step = 'loading';
 		errorMessage = null;
 		try {
@@ -126,6 +129,7 @@
 	}
 
 	async function loadRecoveryCodes() {
+		loadingKind = 'recovery';
 		step = 'loading';
 		errorMessage = null;
 		try {
@@ -269,10 +273,42 @@
 					<Button type="button" onclick={initializeSetup}>Start setup</Button>
 				</div>
 			{:else if step === 'loading'}
-				<div class="flex flex-col gap-4">
-					<Skeleton class="size-40" />
-					<Skeleton class="h-9 w-full" />
-					<Skeleton class="h-9 w-36" />
+				<div class="flex flex-col gap-6" role="status" aria-busy="true">
+					<span class="sr-only">Loading two-factor setup</span>
+					{#if loadingKind === 'recovery'}
+						<div class="flex flex-col gap-2">
+							<Skeleton class="h-4 w-full" />
+							<Skeleton class="h-4 w-4/5" />
+						</div>
+						<div class="grid grid-cols-1 gap-2 rounded-xl bg-muted/50 p-4 sm:grid-cols-2">
+							{#each [0, 1, 2, 3, 4, 5, 6, 7] as idx (idx)}
+								<Skeleton class="h-4 w-28" />
+							{/each}
+						</div>
+						<div class="flex flex-wrap items-center gap-2">
+							<Skeleton class="h-9 w-28 rounded-4xl" />
+							<Skeleton class="h-9 w-36 rounded-4xl" />
+						</div>
+					{:else}
+						<div class="flex flex-col gap-4">
+							<Skeleton class="h-4 w-72 max-w-full" />
+							<div class="inline-block w-fit rounded-xl border border-border p-4">
+								<Skeleton class="size-48 rounded-lg" />
+							</div>
+						</div>
+						<div class="flex flex-col gap-2">
+							<Skeleton class="h-4 w-20" />
+							<div class="flex flex-wrap items-center gap-2">
+								<Skeleton class="h-8 w-52 rounded-lg" />
+								<Skeleton class="h-8 w-20 rounded-4xl" />
+							</div>
+						</div>
+						<div class="flex flex-col gap-2">
+							<Skeleton class="h-4 w-36" />
+							<Skeleton class="h-9 w-full rounded-4xl" />
+						</div>
+						<Skeleton class="h-9 w-36 rounded-4xl" />
+					{/if}
 				</div>
 			{:else if step === 'error'}
 				<div>

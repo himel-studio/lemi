@@ -172,9 +172,32 @@
 			{/if}
 
 			{#if loading && !loaded}
-				<div class="space-y-3">
-					<Skeleton class="h-14 w-full" />
-					<Skeleton class="h-14 w-full" />
+				<div class="divide-y divide-border" role="status" aria-busy="true">
+					<span class="sr-only">Loading sessions</span>
+					<div class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+						<div class="flex flex-col gap-2">
+							<Skeleton class="h-4 w-36" />
+							<div class="flex items-center gap-3">
+								<Skeleton class="h-3.5 w-24" />
+								<Skeleton class="h-3.5 w-28" />
+							</div>
+						</div>
+						{#if canRevoke}
+							<Skeleton class="h-8 w-16 rounded-4xl" />
+						{/if}
+					</div>
+					<div class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+						<div class="flex flex-col gap-2">
+							<Skeleton class="h-4 w-44" />
+							<div class="flex items-center gap-3">
+								<Skeleton class="h-3.5 w-24" />
+								<Skeleton class="h-3.5 w-28" />
+							</div>
+						</div>
+						{#if canRevoke}
+							<Skeleton class="h-8 w-16 rounded-4xl" />
+						{/if}
+					</div>
 				</div>
 			{:else if loaded && sessions.length === 0}
 				<p class="text-sm text-muted-foreground">No active sessions.</p>

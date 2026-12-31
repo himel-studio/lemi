@@ -39,6 +39,11 @@
 	type AccountTab = 'password' | 'two-factor' | 'sessions';
 
 	const VALID_TABS = new Set<AccountTab>(['password', 'two-factor', 'sessions']);
+	const SESSION_SKELETON_ROWS = [
+		{ device: 'w-40', current: true },
+		{ device: 'w-32', current: false },
+		{ device: 'w-36', current: false }
+	];
 
 	const activeTab = $derived.by<AccountTab>(() => {
 		const param = page.url.searchParams.get('tab');
@@ -805,10 +810,43 @@
 					{/if}
 
 					{#if sessionsLoading && !sessionsLoaded}
-						<div class="flex flex-col gap-3">
-							<Skeleton class="h-10 w-full" />
-							<Skeleton class="h-10 w-full" />
-							<Skeleton class="h-10 w-full" />
+						<div class="overflow-x-auto" role="status" aria-busy="true">
+							<span class="sr-only">Loading sessions</span>
+							<Table.Root>
+								<Table.Header>
+									<Table.Row>
+										<Table.Head>Device</Table.Head>
+										<Table.Head>IP address</Table.Head>
+										<Table.Head>Last active</Table.Head>
+										<Table.Head class="text-right">Actions</Table.Head>
+									</Table.Row>
+								</Table.Header>
+								<Table.Body>
+									{#each SESSION_SKELETON_ROWS as row, index (index)}
+										<Table.Row>
+											<Table.Cell>
+												<div class="flex items-center gap-2">
+													<Skeleton class={`h-4 ${row.device}`} />
+													{#if row.current}
+														<Skeleton class="h-5 w-16 rounded-full" />
+													{/if}
+												</div>
+											</Table.Cell>
+											<Table.Cell>
+												<Skeleton class="h-4 w-28" />
+											</Table.Cell>
+											<Table.Cell>
+												<Skeleton class="h-4 w-32" />
+											</Table.Cell>
+											<Table.Cell class="text-right">
+												{#if !row.current}
+													<Skeleton class="ml-auto h-8 w-16 rounded-4xl" />
+												{/if}
+											</Table.Cell>
+										</Table.Row>
+									{/each}
+								</Table.Body>
+							</Table.Root>
 						</div>
 					{:else if sessionsLoaded && sessions.length === 0}
 						<p class="text-sm text-muted-foreground">No active sessions.</p>

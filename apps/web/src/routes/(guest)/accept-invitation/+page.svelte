@@ -113,11 +113,32 @@
 
 	<div class="flex flex-col gap-4">
 		{#if loadingPreview}
-			<div class="flex flex-col gap-4">
-				<Skeleton class="h-14 w-full" />
-				<Skeleton class="h-9 w-full" />
-				<Skeleton class="h-9 w-full" />
-				<Skeleton class="h-9 w-full" />
+			<div class="flex flex-col gap-4" role="status" aria-busy="true">
+				<span class="sr-only">Loading invitation</span>
+				<div class="flex flex-col gap-2 rounded-xl bg-muted/50 px-4 py-3">
+					<div class="flex items-center justify-between gap-4">
+						<Skeleton class="h-4 w-12" />
+						<Skeleton class="h-4 w-44" />
+					</div>
+					<div class="flex items-center justify-between gap-4">
+						<Skeleton class="h-4 w-10" />
+						<Skeleton class="h-4 w-16" />
+					</div>
+				</div>
+				<div class="flex flex-col gap-2">
+					<Skeleton class="h-4 w-14" />
+					<Skeleton class="h-9 w-full rounded-4xl" />
+				</div>
+				<div class="flex flex-col gap-2">
+					<Skeleton class="h-4 w-20" />
+					<Skeleton class="h-9 w-full rounded-4xl" />
+					<Skeleton class="h-3.5 w-64 max-w-full" />
+				</div>
+				<div class="flex flex-col gap-2">
+					<Skeleton class="h-4 w-32" />
+					<Skeleton class="h-9 w-full rounded-4xl" />
+				</div>
+				<Skeleton class="h-9 w-full rounded-4xl" />
 			</div>
 		{:else if previewError || !preview}
 			<Alert variant="destructive">

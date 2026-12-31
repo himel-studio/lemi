@@ -73,10 +73,23 @@
 
 	<div class="flex flex-col gap-4">
 		{#if !paramsCaptured}
-			<div class="flex flex-col gap-4">
-				<Skeleton class="h-9 w-full" />
-				<Skeleton class="h-9 w-full" />
-				<Skeleton class="h-9 w-full" />
+			<div class="flex flex-col gap-4" role="status" aria-busy="true">
+				<span class="sr-only">Loading form</span>
+				<div class="flex flex-col gap-2">
+					<Skeleton class="h-4 w-12" />
+					<Skeleton class="h-9 w-full rounded-4xl" />
+				</div>
+				<div class="flex flex-col gap-2">
+					<Skeleton class="h-4 w-24" />
+					<Skeleton class="h-9 w-full rounded-4xl" />
+					<Skeleton class="h-3.5 w-64 max-w-full" />
+				</div>
+				<div class="flex flex-col gap-2">
+					<Skeleton class="h-4 w-32" />
+					<Skeleton class="h-9 w-full rounded-4xl" />
+				</div>
+				<Skeleton class="h-9 w-full rounded-4xl" />
+				<Skeleton class="mx-auto mt-2 h-4 w-24" />
 			</div>
 		{:else if !token}
 			<Alert variant="destructive">

@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import { setApiErrorHandler } from '#lib/api/client.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import PageShellSkeleton from '#lib/components/page-shell-skeleton.svelte';
 	import type { LayoutProps } from './$types';
 
 	const GUEST_PATHS = new Set([
@@ -83,18 +83,10 @@
 </svelte:head>
 
 {#if !auth.initialized || revalidatingVisibility}
-	<div class="min-h-screen bg-background">
-		<div class="border-b border-border">
-			<div class="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
-				<Skeleton class="h-5 w-14" />
-				<Skeleton class="h-8 w-24" />
-			</div>
-		</div>
-		<div class="mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:px-6">
-			<Skeleton class="h-7 w-40" />
-			<Skeleton class="h-44 w-full" />
-		</div>
-	</div>
+	<PageShellSkeleton
+		pathname={page.url.pathname}
+		canManageUsers={auth.user ? auth.canManageUsers : null}
+	/>
 {:else}
 	{@render children()}
 {/if}
