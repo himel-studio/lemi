@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { auth } from '#lib/stores/auth.svelte.js';
+	import LemiLogo from '#lib/components/LemiLogo.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -15,9 +16,13 @@
 
 {#if !auth.isAuthenticated}
 	<div class="flex min-h-screen items-center justify-center bg-background px-4 py-12">
-		<div class="w-full max-w-sm space-y-6">
-			<a href="/login" class="inline-block text-base font-medium tracking-tight text-foreground">
-				lemi
+		<div class="flex w-full max-w-sm flex-col gap-6">
+			<a
+				href="/login"
+				class="inline-flex self-start items-center gap-2 text-base font-medium tracking-tight text-foreground"
+			>
+				<LemiLogo />
+				<span>Lemi</span>
 			</a>
 			{@render children()}
 		</div>

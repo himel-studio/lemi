@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import type { User } from '#lib/types/auth.js';
+	import LemiLogo from '#lib/components/LemiLogo.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { useSidebar } from '#lib/components/ui/sidebar/index.js';
@@ -37,6 +38,36 @@
 </script>
 
 <Sidebar.Root collapsible="icon">
+	<Sidebar.Header>
+		<Sidebar.Menu>
+			<Sidebar.MenuItem>
+				{#if !auth.requiresTwoFactorSetup}
+					<Sidebar.MenuButton tooltipContent="Lemi">
+						{#snippet child({ props })}
+							<a
+								href="/"
+								aria-label="Lemi"
+								onclick={() => sidebar.setOpenMobile(false)}
+								{...props}
+							>
+								<LemiLogo />
+								<span>Lemi</span>
+							</a>
+						{/snippet}
+					</Sidebar.MenuButton>
+				{:else}
+					<Sidebar.MenuButton
+						tooltipContent="Lemi"
+						class="cursor-default hover:bg-transparent active:bg-transparent"
+					>
+						<LemiLogo />
+						<span>Lemi</span>
+					</Sidebar.MenuButton>
+				{/if}
+			</Sidebar.MenuItem>
+		</Sidebar.Menu>
+	</Sidebar.Header>
+	<Sidebar.Separator class="data-horizontal:w-auto" />
 	<Sidebar.Content>
 		{#if !auth.requiresTwoFactorSetup}
 			<Sidebar.Group>
