@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { createForm, Field, Form, reset } from '@formisch/svelte';
+	import { createForm, Field, Form, reset, submit } from '@formisch/svelte';
 	import { applyApiErrors } from '#lib/forms/api-errors.js';
 	import {
 		twoFactorCodeSchema,
@@ -15,6 +15,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 
 	let useRecoveryCode = $state(false);
+	let autoSubmitAllowed = $state(true);
 	let formError = $state<string | null>(null);
 
 	const codeForm = createForm({
@@ -32,6 +33,7 @@
 	});
 
 	async function handleCodeSubmit(output: TwoFactorCodeFormValues) {
+		autoSubmitAllowed = false;
 		formError = null;
 		try {
 			await auth.verifyTwoFactor({ code: output.code });
@@ -41,6 +43,14 @@
 				fields: ['code']
 			});
 		}
+	}
+
+	function handleCodeComplete() {
+		if (!autoSubmitAllowed || codeForm.isSubmitting) {
+			return;
+		}
+		autoSubmitAllowed = false;
+		submit(codeForm);
 	}
 
 	async function handleRecoverySubmit(output: TwoFactorRecoveryFormValues) {
@@ -122,6 +132,7 @@
 								fieldProps={field.props}
 								value={field.input ?? ''}
 								onValueChange={(value) => field.onInput(value)}
+								onComplete={handleCodeComplete}
 								invalid={!!field.errors}
 								describedBy={field.errors ? 'two-factor-code-error' : undefined}
 								disabled={codeForm.isSubmitting}

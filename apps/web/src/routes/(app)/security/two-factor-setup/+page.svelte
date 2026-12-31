@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { createForm, Field, Form, reset, setErrors } from '@formisch/svelte';
+	import { createForm, Field, Form, reset, setErrors, submit } from '@formisch/svelte';
 	import {
 		confirmTwoFactor,
 		enableTwoFactor,
@@ -41,6 +41,7 @@
 	let copiedSecret = $state(false);
 	let copiedCodes = $state(false);
 	let verifying = $state(false);
+	let autoSubmitAllowed = $state(true);
 	let continuing = $state(false);
 	let errorMessage = $state<string | null>(null);
 
@@ -56,6 +57,14 @@
 
 	async function handleCodeSubmit(output: ConfirmTwoFactorFormValues) {
 		await submitVerificationCode(output.code);
+	}
+
+	function handleCodeComplete() {
+		if (!autoSubmitAllowed || verifying || codeForm.isSubmitting) {
+			return;
+		}
+		autoSubmitAllowed = false;
+		submit(codeForm);
 	}
 
 	onMount(() => {
@@ -115,6 +124,7 @@
 			]);
 			qrSvg = qr.svg;
 			secretKey = secret.secretKey;
+			autoSubmitAllowed = true;
 			reset(codeForm);
 			step = 'verify';
 		} catch (error) {
@@ -153,6 +163,7 @@
 	}
 
 	async function submitVerificationCode(cleanCode: string) {
+		autoSubmitAllowed = false;
 		verifying = true;
 		errorMessage = null;
 		setErrors(codeForm, { path: ['code'], errors: null });
@@ -400,6 +411,7 @@
 							fieldProps={field.props}
 							value={field.input ?? ''}
 							onValueChange={(value) => field.onInput(value)}
+							onComplete={handleCodeComplete}
 							invalid={!!field.errors}
 							describedBy={field.errors ? 'setup-two-factor-code-error' : undefined}
 							disabled={verifying || codeForm.isSubmitting}

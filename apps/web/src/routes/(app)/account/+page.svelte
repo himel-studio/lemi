@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { createForm, Field, Form, reset, setErrors } from '@formisch/svelte';
+	import { createForm, Field, Form, reset, setErrors, submit } from '@formisch/svelte';
 	import {
 		confirmTwoFactor,
 		disableTwoFactor,
@@ -104,6 +104,7 @@
 	let pendingTwoFactorAction = $state<(() => Promise<void>) | null>(null);
 
 	let enrolling = $state(false);
+	let autoSubmitAllowed = $state(true);
 	let qrSvg = $state('');
 	let secretKey = $state('');
 	let recoveryCodes = $state<string[] | null>(null);
@@ -127,6 +128,14 @@
 
 	async function handleTotpSubmit(output: ConfirmTwoFactorFormValues) {
 		await confirmEnrollmentCode(output.code);
+	}
+
+	function handleTotpComplete() {
+		if (!autoSubmitAllowed || twoFactorBusy || totpForm.isSubmitting) {
+			return;
+		}
+		autoSubmitAllowed = false;
+		submit(totpForm);
 	}
 
 	function clearRecoveryCodes() {
@@ -221,6 +230,7 @@
 			qrSvg = qr.svg;
 			secretKey = secret.secretKey;
 			showSecretKey = false;
+			autoSubmitAllowed = true;
 			reset(totpForm);
 			enrolling = true;
 		});
@@ -236,6 +246,7 @@
 			qrSvg = '';
 			secretKey = '';
 			showSecretKey = false;
+			autoSubmitAllowed = true;
 			reset(totpForm);
 		} catch (error) {
 			if (isApiError(error) && error.status === 423) {
@@ -252,6 +263,7 @@
 	}
 
 	async function confirmEnrollmentCode(cleanCode: string) {
+		autoSubmitAllowed = false;
 		twoFactorBusy = true;
 		twoFactorError = null;
 		twoFactorNotice = null;
@@ -636,6 +648,7 @@
 													fieldProps={field.props}
 													value={field.input ?? ''}
 													onValueChange={(value) => field.onInput(value)}
+													onComplete={handleTotpComplete}
 													invalid={!!field.errors}
 													describedBy={field.errors
 														? 'account-two-factor-code-error'

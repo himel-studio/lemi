@@ -9,6 +9,7 @@
 		fieldProps: FieldElementProps;
 		value?: string;
 		onValueChange: (value: string) => void;
+		onComplete?: (value: string) => void;
 		invalid?: boolean;
 		describedBy?: string;
 		disabled?: boolean;
@@ -20,6 +21,7 @@
 		fieldProps,
 		value = '',
 		onValueChange,
+		onComplete,
 		invalid = false,
 		describedBy,
 		disabled = false,
@@ -46,6 +48,7 @@
 	pasteTransformer={sanitizePaste}
 	{value}
 	{onValueChange}
+	{onComplete}
 	{disabled}
 	aria-invalid={invalid || undefined}
 	aria-describedby={describedBy}
