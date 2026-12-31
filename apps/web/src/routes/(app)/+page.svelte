@@ -4,7 +4,7 @@
 	import { listUsers } from '#lib/api/users.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { cn } from '#lib/utils.js';
-	import InviteUserDialog from '#lib/components/users/InviteUserDialog.svelte';
+	import InviteUserDialog from '#lib/components/users/invite-user-dialog.svelte';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';

@@ -17,8 +17,8 @@
 		UserInvitation,
 		UserRole
 	} from '#lib/types/auth.js';
-	import InviteUserDialog from '#lib/components/users/InviteUserDialog.svelte';
-	import UserSessionsDialog from '#lib/components/users/UserSessionsDialog.svelte';
+	import InviteUserDialog from '#lib/components/users/invite-user-dialog.svelte';
+	import UserSessionsDialog from '#lib/components/users/user-sessions-dialog.svelte';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';

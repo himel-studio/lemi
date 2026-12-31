@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import type { User } from '#lib/types/auth.js';
-	import LemiLogo from '#lib/components/LemiLogo.svelte';
+	import LemiLogo from '#lib/components/lemi-logo.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import { useSidebar } from '#lib/components/ui/sidebar/index.js';

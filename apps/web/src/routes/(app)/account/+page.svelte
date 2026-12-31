@@ -24,7 +24,7 @@
 	} from '#lib/schemas/auth.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import type { SessionItem } from '#lib/types/auth.js';
-	import PasswordConfirmPanel from '#lib/components/security/PasswordConfirmPanel.svelte';
+	import PasswordConfirmPanel from '#lib/components/security/password-confirm-panel.svelte';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';

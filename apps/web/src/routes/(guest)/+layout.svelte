@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { auth } from '#lib/stores/auth.svelte.js';
-	import LemiLogo from '#lib/components/LemiLogo.svelte';
+	import LemiLogo from '#lib/components/lemi-logo.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
