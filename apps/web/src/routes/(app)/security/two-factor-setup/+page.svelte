@@ -275,7 +275,7 @@
 					<Skeleton class="h-4 w-full" />
 					<Skeleton class="h-4 w-4/5" />
 				</div>
-				<div class="grid w-full grid-cols-1 gap-2 rounded-xl bg-muted/50 p-4 sm:grid-cols-2">
+				<div class="grid w-full grid-cols-1 gap-x-4 gap-y-2 rounded-xl bg-muted/50 p-4 sm:grid-cols-2">
 					{#each [0, 1, 2, 3, 4, 5, 6, 7] as idx (idx)}
 						<Skeleton class="h-4 w-28" />
 					{/each}
@@ -423,7 +423,7 @@
 		</p>
 
 		{#if recoveryCodes.length > 0}
-			<div class="grid grid-cols-1 gap-2 rounded-xl bg-muted/50 p-4 font-mono text-sm sm:grid-cols-2">
+			<div class="grid grid-cols-1 gap-x-4 gap-y-2 rounded-xl bg-muted/50 p-4 font-mono text-xs sm:grid-cols-2">
 				{#each recoveryCodes as recoveryCode (recoveryCode)}
 					<span>{recoveryCode}</span>
 				{/each}
