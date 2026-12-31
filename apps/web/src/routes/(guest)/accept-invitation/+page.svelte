@@ -11,10 +11,9 @@
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import type { InvitationPreview } from '#lib/types/auth.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import { Input, PasswordInput } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 
 	let token = $state('');
@@ -109,13 +108,10 @@
 	<title>Accept invitation</title>
 </svelte:head>
 
-<Card>
-	<CardHeader>
-		<CardTitle>
-			<h1 class="text-lg font-medium">Accept invitation</h1>
-		</CardTitle>
-	</CardHeader>
-	<CardContent class="flex flex-col gap-4">
+<div class="flex flex-col gap-6">
+	<h1 class="text-center text-lg font-medium tracking-tight text-foreground">Accept invitation</h1>
+
+	<div class="flex flex-col gap-4">
 		{#if loadingPreview}
 			<div class="flex flex-col gap-4">
 				<Skeleton class="h-14 w-full" />
@@ -238,5 +234,5 @@
 				</Button>
 			</Form>
 		{/if}
-	</CardContent>
-</Card>
+	</div>
+</div>

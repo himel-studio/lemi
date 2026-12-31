@@ -9,7 +9,6 @@
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
 	import { Input, PasswordInput } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -69,13 +68,10 @@
 	<title>Reset password</title>
 </svelte:head>
 
-<Card>
-	<CardHeader>
-		<CardTitle>
-			<h1 class="text-lg font-medium">Reset password</h1>
-		</CardTitle>
-	</CardHeader>
-	<CardContent class="flex flex-col gap-4">
+<div class="flex flex-col gap-6">
+	<h1 class="text-center text-lg font-medium tracking-tight text-foreground">Reset password</h1>
+
+	<div class="flex flex-col gap-4">
 		{#if !paramsCaptured}
 			<div class="flex flex-col gap-4">
 				<Skeleton class="h-9 w-full" />
@@ -193,5 +189,5 @@
 				</a>
 			</div>
 		{/if}
-	</CardContent>
-</Card>
+	</div>
+</div>
