@@ -42,27 +42,22 @@
 		<Sidebar.Menu>
 			<Sidebar.MenuItem>
 				{#if !auth.requiresTwoFactorSetup}
-					<Sidebar.MenuButton tooltipContent="Lemi">
-						{#snippet child({ props })}
-							<a
-								href="/"
-								aria-label="Lemi"
-								onclick={() => sidebar.setOpenMobile(false)}
-								{...props}
-							>
-								<LemiLogo />
-								<span>Lemi</span>
-							</a>
-						{/snippet}
-					</Sidebar.MenuButton>
-				{:else}
-					<Sidebar.MenuButton
-						tooltipContent="Lemi"
-						class="cursor-default hover:bg-transparent active:bg-transparent"
+					<a
+						href="/"
+						aria-label="Lemi"
+						onclick={() => sidebar.setOpenMobile(false)}
+						class="ring-sidebar-ring flex h-9 w-full items-center gap-2 overflow-hidden rounded-lg px-3 py-2 text-left text-sm font-medium text-sidebar-foreground outline-hidden focus-visible:ring-2 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate"
 					>
 						<LemiLogo />
 						<span>Lemi</span>
-					</Sidebar.MenuButton>
+					</a>
+				{:else}
+					<div
+						class="flex h-9 w-full items-center gap-2 overflow-hidden rounded-lg px-3 py-2 text-left text-sm font-medium text-sidebar-foreground group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate"
+					>
+						<LemiLogo />
+						<span>Lemi</span>
+					</div>
 				{/if}
 			</Sidebar.MenuItem>
 		</Sidebar.Menu>
