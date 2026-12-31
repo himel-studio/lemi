@@ -116,6 +116,25 @@
 						<Skeleton class="mx-auto mt-2 h-4 w-24" />
 					</div>
 				</div>
+			{:else if pathname === '/two-factor-challenge'}
+				<div class="flex flex-col gap-6">
+					<Skeleton class="mx-auto h-7 w-44" />
+					<div class="flex flex-col gap-4">
+						<div class="flex flex-col items-center gap-2">
+							<Skeleton class="h-4 w-36" />
+							<div class="flex items-center gap-2">
+								<Skeleton class="h-9 w-28 rounded-4xl" />
+								<Skeleton class="h-1 w-3 rounded-full" />
+								<Skeleton class="h-9 w-28 rounded-4xl" />
+							</div>
+						</div>
+						<Skeleton class="h-9 w-full rounded-4xl" />
+						<div class="flex flex-col gap-2 pt-2">
+							<Skeleton class="h-9 w-full rounded-4xl" />
+							<Skeleton class="mx-auto h-4 w-24" />
+						</div>
+					</div>
+				</div>
 			{:else}
 				<div class="flex flex-col gap-6">
 					<Skeleton class="mx-auto h-7 w-40" />

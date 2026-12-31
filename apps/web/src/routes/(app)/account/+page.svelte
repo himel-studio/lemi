@@ -29,7 +29,8 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
-	import { Input, PasswordInput } from '#lib/components/ui/input/index.js';
+	import TwoFactorCodeInput from '#lib/components/security/two-factor-code-input.svelte';
+	import { PasswordInput } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -603,18 +604,16 @@
 										{#snippet children(field)}
 											<div class="flex flex-col gap-2">
 												<Label for="account-two-factor-code">Authentication code</Label>
-												<Input
-													{...field.props}
+												<TwoFactorCodeInput
 													id="account-two-factor-code"
-													type="text"
-													inputmode="numeric"
-													autocomplete="one-time-code"
-													maxlength={12}
+													fieldProps={field.props}
 													value={field.input ?? ''}
-													aria-invalid={!!field.errors}
-													aria-describedby={field.errors
+													onValueChange={(value) => field.onInput(value)}
+													invalid={!!field.errors}
+													describedBy={field.errors
 														? 'account-two-factor-code-error'
 														: undefined}
+													disabled={twoFactorBusy || totpForm.isSubmitting}
 												/>
 												{#if field.errors}
 													<p

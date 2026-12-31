@@ -18,7 +18,7 @@
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import TwoFactorCodeInput from '#lib/components/security/two-factor-code-input.svelte';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 
@@ -305,7 +305,11 @@
 						</div>
 						<div class="flex flex-col gap-2">
 							<Skeleton class="h-4 w-36" />
-							<Skeleton class="h-9 w-full rounded-4xl" />
+							<div class="flex items-center gap-2">
+								<Skeleton class="h-9 w-28 rounded-4xl" />
+								<Skeleton class="h-1 w-3 rounded-full" />
+								<Skeleton class="h-9 w-28 rounded-4xl" />
+							</div>
 						</div>
 						<Skeleton class="h-9 w-36 rounded-4xl" />
 					{/if}
@@ -356,16 +360,14 @@
 						{#snippet children(field)}
 							<div class="flex flex-col gap-2">
 								<Label for="setup-two-factor-code">Authentication code</Label>
-								<Input
-									{...field.props}
+								<TwoFactorCodeInput
 									id="setup-two-factor-code"
-									type="text"
-									inputmode="numeric"
-									autocomplete="one-time-code"
-									maxlength={12}
+									fieldProps={field.props}
 									value={field.input ?? ''}
-									aria-invalid={!!field.errors}
-									aria-describedby={field.errors ? 'setup-two-factor-code-error' : undefined}
+									onValueChange={(value) => field.onInput(value)}
+									invalid={!!field.errors}
+									describedBy={field.errors ? 'setup-two-factor-code-error' : undefined}
+									disabled={verifying || codeForm.isSubmitting}
 								/>
 								{#if field.errors}
 									<p id="setup-two-factor-code-error" class="text-xs font-medium text-destructive">

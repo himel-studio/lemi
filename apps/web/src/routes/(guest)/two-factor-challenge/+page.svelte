@@ -10,6 +10,7 @@
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import TwoFactorCodeInput from '#lib/components/security/two-factor-code-input.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 
@@ -110,21 +111,19 @@
 			<Form of={codeForm} onsubmit={handleCodeSubmit} class="flex flex-col gap-4">
 				<Field of={codeForm} path={['code']}>
 					{#snippet children(field)}
-						<div class="flex flex-col gap-2">
+						<div class="flex flex-col items-center gap-2">
 							<Label for="two-factor-code">Authentication code</Label>
-							<Input
-								{...field.props}
+							<TwoFactorCodeInput
 								id="two-factor-code"
-								type="text"
-								inputmode="numeric"
-								autocomplete="one-time-code"
-								maxlength={12}
+								fieldProps={field.props}
 								value={field.input ?? ''}
-								aria-invalid={!!field.errors}
-								aria-describedby={field.errors ? 'two-factor-code-error' : undefined}
+								onValueChange={(value) => field.onInput(value)}
+								invalid={!!field.errors}
+								describedBy={field.errors ? 'two-factor-code-error' : undefined}
+								disabled={codeForm.isSubmitting}
 							/>
 							{#if field.errors}
-								<p id="two-factor-code-error" class="text-xs font-medium text-destructive">
+								<p id="two-factor-code-error" class="text-center text-xs font-medium text-destructive">
 									{field.errors[0]}
 								</p>
 							{/if}
